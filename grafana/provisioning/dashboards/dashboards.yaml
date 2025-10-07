@@ -1,0 +1,21 @@
+apiVersion: 1
+
+providers:
+  - name: 'device_overview'
+    folder: 'Device Overview'
+    type: file
+    disableDeletion: false
+    editable: true
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/provisioning/dashboards/device_overview
+
+  - name: 'system_overview'
+    folder: 'System Overview'
+    type: file
+    disableDeletion: false
+    editable: true
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/provisioning/dashboards/system_overview
+    folderUid: 66850fdf-5343-49d5-aefd-1c9b31c3cd93

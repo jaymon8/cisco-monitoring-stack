@@ -1,0 +1,8 @@
+# Security: Pinned to versions without known vulnerabilities
+aiohttp>=3.12.14
+asyncio
+requests>=2.32.4
+urllib3>=2.5.0
+prometheus-client>=0.21.1
+influxdb_client>=1.49.0
+python-dotenv>=1.0.1

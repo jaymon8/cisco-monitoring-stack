@@ -1,0 +1,212 @@
+"""
+Shared authentication module for Cisco vManage API.
+Provides authentication with retry logic and error handling.
+"""
+import requests
+import urllib3
+import sys
+import time
+import os
+import logging
+from dotenv import load_dotenv
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    datefmt='%Y-%m-%d %H:%M:%S'
+)
+logger = logging.getLogger(__name__)
+
+# Load environment variables from root .env file
+root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+dotenv_path = os.path.join(root_dir, '.env')
+load_dotenv(dotenv_path)
+
+# SSL Verification Configuration
+# WARNING: Disabling SSL verification is insecure and should only be used
+# with self-signed certificates in controlled environments
+VERIFY_SSL = os.getenv('VMANAGE_VERIFY_SSL', 'false').lower() == 'true'
+
+if not VERIFY_SSL:
+    urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+    logger.warning(
+        "SSL certificate verification is DISABLED. "
+        "This is insecure and should only be used with self-signed certificates. "
+        "Set VMANAGE_VERIFY_SSL=true in .env to enable verification."
+    )
+
+
+def get_vmanage_credentials():
+    """Load vManage credentials from environment variables."""
+    vmanage = {
+        "host": os.getenv("VMANAGE_HOST"),
+        "port": os.getenv("VMANAGE_PORT"),
+        "username": os.getenv("VMANAGE_USERNAME"),
+        "password": os.getenv("VMANAGE_PASSWORD")
+    }
+
+    # Validate all credentials are present
+    missing = [k for k, v in vmanage.items() if not v]
+    if missing:
+        error_msg = f"Missing vManage credentials: {', '.join(missing)}"
+        logger.error(error_msg)
+        raise ValueError(error_msg)
+
+    logger.debug(f"Loaded credentials for host: {vmanage['host']}")
+    return vmanage
+
+
+class VManageAuth:
+    """Handles authentication to Cisco vManage API with retry logic."""
+
+    MAX_RETRIES = 2  # Number of retries after initial attempt (3 total attempts)
+    RETRY_DELAY = 2  # seconds
+
+    @staticmethod
+    def get_jsessionid(vmanage, retry_count=0):
+        """
+        Get JSESSIONID cookie from vManage device.
+
+        Args:
+            vmanage: Dictionary with host, port, username, password
+            retry_count: Current retry attempt number
+
+        Returns:
+            JSESSIONID cookie string
+
+        Raises:
+            SystemExit: If authentication fails after max retries
+        """
+        base_url = f'https://{vmanage["host"]}:{vmanage["port"]}'
+        api = "/j_security_check"
+
+        payload = {
+            "j_username": vmanage["username"],
+            "j_password": vmanage["password"]
+        }
+
+        try:
+            response = requests.post(
+                url=base_url + api,
+                data=payload,
+                verify=VERIFY_SSL,
+                timeout=10
+            )
+
+            if response.status_code == 200:
+                cookies = response.headers.get("Set-Cookie")
+                if cookies:
+                    jsessionid = cookies.split(";")[0]
+                    logger.info(f"Successfully authenticated to vManage at {vmanage['host']}")
+                    return jsessionid
+                else:
+                    raise Exception("No Set-Cookie header in response")
+            else:
+                raise Exception(f"HTTP {response.status_code}: {response.text}")
+
+        except Exception as e:
+            if retry_count < VManageAuth.MAX_RETRIES:
+                logger.warning(f"Login attempt {retry_count + 1} failed: {e}. Retrying in {VManageAuth.RETRY_DELAY}s...")
+                time.sleep(VManageAuth.RETRY_DELAY)
+                return VManageAuth.get_jsessionid(vmanage, retry_count + 1)
+            else:
+                logger.error(f"Login failed after {retry_count + 1} attempts: {e}")
+                sys.exit(1)
+
+    @staticmethod
+    def get_token(vmanage, jsessionid, retry_count=0):
+        """
+        Get authentication token from vManage device.
+
+        Args:
+            vmanage: Dictionary with host, port, username, password
+            jsessionid: JSESSIONID cookie from login
+            retry_count: Current retry attempt number
+
+        Returns:
+            Authentication token string or None
+        """
+        headers = {'Cookie': jsessionid}
+        base_url = f'https://{vmanage["host"]}:{vmanage["port"]}'
+        api = "/dataservice/client/token"
+
+        try:
+            response = requests.get(
+                url=base_url + api,
+                headers=headers,
+                verify=VERIFY_SSL,
+                timeout=10
+            )
+
+            if response.status_code == 200:
+                logger.debug("Successfully retrieved authentication token")
+                return response.text
+            else:
+                raise Exception(f"HTTP {response.status_code}: {response.text}")
+
+        except Exception as e:
+            if retry_count < VManageAuth.MAX_RETRIES:
+                logger.warning(f"Token retrieval attempt {retry_count + 1} failed: {e}. Retrying in {VManageAuth.RETRY_DELAY}s...")
+                time.sleep(VManageAuth.RETRY_DELAY)
+                return VManageAuth.get_token(vmanage, jsessionid, retry_count + 1)
+            else:
+                logger.error(f"Token retrieval failed after {retry_count + 1} attempts: {e}")
+                return None
+
+    @classmethod
+    def authentication(cls, vmanage):
+        """
+        Authenticate to vManage and return headers for API requests.
+
+        Args:
+            vmanage: Dictionary with host, port, username, password
+
+        Returns:
+            Dictionary with authentication headers
+        """
+        jsessionid = cls.get_jsessionid(vmanage)
+        token = cls.get_token(vmanage, jsessionid)
+
+        if not token:
+            logger.error("Failed to obtain authentication token")
+            sys.exit(1)
+
+        logger.info("vManage authentication successful")
+
+        header = {
+            'Content-Type': "application/json",
+            'Cookie': jsessionid,
+            'X-XSRF-TOKEN': token
+        }
+
+        return header
+
+    @staticmethod
+    def logout(vmanage, jsessionid):
+        """
+        Logout from vManage device.
+
+        Args:
+            vmanage: Dictionary with host, port, username, password
+            jsessionid: JSESSIONID cookie from login
+        """
+        headers = {'Cookie': jsessionid}
+        base_url = f'https://{vmanage["host"]}:{vmanage["port"]}'
+        api = "/logout?nocache="
+
+        try:
+            response = requests.get(
+                url=base_url + api,
+                headers=headers,
+                verify=VERIFY_SSL,
+                timeout=10
+            )
+
+            expected_location = f'https://{vmanage["host"]}/welcome.html?nocache='
+            if response.status_code == 302 and response.headers.get('Location') == expected_location:
+                logger.info("Logout successful")
+            else:
+                logger.warning("Logout failed")
+        except Exception as e:
+            logger.error(f"Logout error: {e}")

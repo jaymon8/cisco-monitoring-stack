@@ -1,0 +1,46 @@
+# Use the official Python base image
+FROM python:3.13-slim
+
+# Set working directory
+WORKDIR /app
+
+# Install system dependencies in one layer
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy and install Python dependencies first (better layer caching)
+COPY requirements.txt .
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r requirements.txt
+
+# Copy application scripts (these change more frequently)
+COPY ./cisco_sdwan/vmanage_auth.py ./
+COPY ./cisco_sdwan/approute.py ./
+COPY ./cisco_sdwan/bfd_sessions.py ./
+COPY ./cisco_sdwan/interface.py ./
+COPY ./cisco_sdwan/omp_summary.py ./
+COPY ./cisco_sdwan/system_info.py ./
+COPY ./cisco_aci/aci_health_collector.py ./
+COPY run_scripts.sh ./
+
+# Copy environment file last (changes most frequently)
+COPY .env ./
+
+# Make script executable and create non-root user
+RUN chmod +x run_scripts.sh && \
+    useradd -m -u 1000 collector && \
+    chown -R collector:collector /app
+
+# Switch to non-root user for security
+USER collector
+
+# Expose Prometheus ports for scraping
+EXPOSE 62400 62410
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+    CMD curl -f http://localhost:62400/metrics || exit 1
+
+# Run the shell script
+CMD ["./run_scripts.sh"]
