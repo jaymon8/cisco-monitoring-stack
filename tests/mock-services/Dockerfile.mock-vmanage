@@ -2,7 +2,7 @@ FROM python:3.13-slim
 
 WORKDIR /app
 
-RUN pip install --no-cache-dir flask requests cryptography
+RUN pip install --no-cache-dir flask requests cryptography pyopenssl
 
 COPY mock_vmanage_server.py /app/
 
