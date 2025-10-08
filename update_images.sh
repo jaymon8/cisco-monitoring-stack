@@ -4,6 +4,7 @@
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
 echo "======================================"
@@ -22,136 +23,114 @@ else
     exit 1
 fi
 
+# Check if jq is available
+if ! command -v jq &> /dev/null; then
+    echo -e "${RED}Error: jq is required but not installed${NC}"
+    echo "Install with: sudo apt-get install jq"
+    exit 1
+fi
+
 # Check if docker-compose.yml exists
 if [ ! -f "docker-compose.yml" ]; then
     echo -e "${RED}Error: docker-compose.yml not found${NC}"
     exit 1
 fi
 
-# Function to get image digest from Docker Hub
-get_remote_digest() {
-    local image=$1
-    local tag=${2:-latest}
-
-    # Remove registry prefix if present
-    image=${image#docker.io/}
-
-    # Split image into repository and name
-    if [[ $image == *"/"* ]]; then
-        repo=$(echo $image | cut -d'/' -f1)
-        name=$(echo $image | cut -d'/' -f2)
-    else
-        repo="library"
-        name=$image
-    fi
-
-    # Query Docker Hub API for manifest
-    local token
-    token=$(curl -s "https://auth.docker.io/token?service=registry.docker.io&scope=repository:${repo}/${name}:pull" | grep -o '"token":"[^"]*' | cut -d'"' -f4)
-
-    if [ -z "$token" ]; then
-        echo ""
-        return 1
-    fi
-
-    local digest
-    digest=$(curl -s -H "Authorization: Bearer $token" \
-        -H "Accept: application/vnd.docker.distribution.manifest.v2+json" \
-        "https://registry-1.docker.io/v2/${repo}/${name}/manifests/${tag}" | \
-        grep -o '"digest":"sha256:[^"]*' | cut -d'"' -f4 | head -1)
-
-    echo "$digest"
-}
-
-# Function to get local image digest
-get_local_digest() {
-    local image=$1
-    docker image inspect --format='{{index .RepoDigests 0}}' "$image" 2>/dev/null | grep -o 'sha256:[a-f0-9]*' || echo ""
-}
-
-# Function to compare image IDs (fallback method)
-compare_image_ids() {
-    local container_image_id
-    local latest_image_id
-    container_image_id=$(docker container inspect -f '{{.Image}}' "$1" 2>/dev/null)
-    latest_image_id=$(docker image inspect -f '{{.Id}}' "$2" 2>/dev/null)
-
-    if [ "$container_image_id" == "$latest_image_id" ]; then
-        return 0
-    else
-        return 1
-    fi
-}
-
-echo -e "${YELLOW}Checking for image updates...${NC}"
+echo -e "${YELLOW}Current images:${NC}"
 echo ""
 
-# Get list of services from docker-compose.yml
-services=$($COMPOSE_CMD config --services 2>/dev/null)
+# Get services and their images using jq
+services_json=$($COMPOSE_CMD config --format json 2>/dev/null)
 
-if [ -z "$services" ]; then
+if [ -z "$services_json" ]; then
     echo -e "${RED}Error: Could not read services from docker-compose.yml${NC}"
     exit 1
 fi
 
-# Track if any updates are needed
-updates_needed=false
-declare -a services_to_update
+# Check each service
+while IFS= read -r line; do
+    service=$(echo "$line" | cut -d':' -f1)
+    image=$(echo "$line" | cut -d':' -f2- | xargs)
 
-# Check each service for updates
-for service in $services; do
-    # Get image name from docker-compose.yml
-    image=$($COMPOSE_CMD config | grep -A 10 "^  $service:" | grep "image:" | awk '{print $2}' | head -1)
-
-    if [ -z "$image" ]; then
-        # Service uses build instead of image
-        echo -e "${YELLOW}⚠ ${service}: Uses custom build, will be rebuilt${NC}"
-        services_to_update+=("$service")
-        updates_needed=true
-        continue
-    fi
-
-    # Split image and tag
-    if [[ $image == *":"* ]]; then
-        img_name=$(echo $image | cut -d':' -f1)
-        img_tag=$(echo $image | cut -d':' -f2)
+    if [ "$image" = "build" ]; then
+        echo -e "${YELLOW}⚠  $service${NC} - Custom build"
     else
-        img_name=$image
-        img_tag="latest"
+        # Get local image ID
+        local_id=$(docker image inspect --format='{{.Id}}' "$image" 2>/dev/null | cut -d':' -f2 | cut -c1-12)
+
+        if [ -z "$local_id" ] || [ "$local_id" = "" ]; then
+            echo -e "${BLUE}▶  $service${NC} ($image) - ${YELLOW}Not pulled${NC}"
+        else
+            # Get creation date
+            created=$(docker image inspect --format='{{.Created}}' "$image" 2>/dev/null | cut -d'T' -f1)
+            echo -e "${BLUE}▶  $service${NC} ($image)"
+            echo -e "   Local: $local_id (built: $created)"
+        fi
     fi
+    echo ""
+done < <(echo "$services_json" | jq -r '.services | to_entries[] | "\(.key):\(.value.image // "build")"')
 
-    echo -n "Checking $service ($img_name:$img_tag)... "
-
-    # Get remote and local digests
-    remote_digest=$(get_remote_digest "$img_name" "$img_tag")
-    local_digest=$(get_local_digest "$image")
-
-    if [ -z "$local_digest" ]; then
-        echo -e "${GREEN}New image (not pulled yet)${NC}"
-        services_to_update+=("$service")
-        updates_needed=true
-    elif [ -z "$remote_digest" ]; then
-        # Fallback to docker-compose pull check
-        echo -e "${YELLOW}Unable to check remote, will pull to verify${NC}"
-        services_to_update+=("$service")
-        updates_needed=true
-    elif [ "$remote_digest" != "$local_digest" ]; then
-        echo -e "${GREEN}Update available!${NC}"
-        services_to_update+=("$service")
-        updates_needed=true
-    else
-        echo -e "Up to date"
-    fi
-done
-
+echo "======================================"
+echo ""
+echo -e "${YELLOW}This script will check for and pull any available updates.${NC}"
+read -p "Do you want to check for updates? (y/N) " -n 1 -r
 echo ""
 
-if [ "$updates_needed" = false ]; then
-    echo -e "${GREEN}✓ All images are up to date!${NC}"
+if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+    echo "Cancelled."
     exit 0
 fi
 
-echo -e "${YELLOW}Updates available for: ${services_to_update[*]}${NC}"
+echo ""
+echo -e "${YELLOW}Pulling latest images...${NC}"
+$COMPOSE_CMD pull
+
+echo ""
+echo -e "${YELLOW}Checking which services need updates...${NC}"
+echo ""
+
+# Check which services have newer images
+services_to_update=()
+
+while IFS= read -r line; do
+    service=$(echo "$line" | cut -d':' -f1)
+    image=$(echo "$line" | cut -d':' -f2- | xargs)
+
+    if [ "$image" = "build" ]; then
+        services_to_update+=("$service")
+        echo -e "${GREEN}✓ $service${NC} - will rebuild"
+        continue
+    fi
+
+    # Get container image ID
+    container=$($COMPOSE_CMD ps -q "$service" 2>/dev/null)
+
+    if [ -z "$container" ]; then
+        services_to_update+=("$service")
+        echo -e "${GREEN}✓ $service${NC} - not running, will start"
+        continue
+    fi
+
+    container_image_id=$(docker container inspect -f '{{.Image}}' "$container" 2>/dev/null)
+    latest_image_id=$(docker image inspect -f '{{.Id}}' "$image" 2>/dev/null)
+
+    if [ "$container_image_id" != "$latest_image_id" ]; then
+        services_to_update+=("$service")
+        echo -e "${GREEN}✓ $service${NC} - update available"
+    else
+        echo -e "  $service - up to date"
+    fi
+done < <(echo "$services_json" | jq -r '.services | to_entries[] | "\(.key):\(.value.image // "build")"')
+
+echo ""
+
+if [ ${#services_to_update[@]} -eq 0 ]; then
+    echo -e "${GREEN}✓ All services are up to date!${NC}"
+    exit 0
+fi
+
+echo "======================================"
+echo -e "${GREEN}Services to update (${#services_to_update[@]}):${NC} ${services_to_update[*]}"
 echo ""
 read -p "Do you want to update these services? (y/N) " -n 1 -r
 echo ""
@@ -162,51 +141,36 @@ if [[ ! $REPLY =~ ^[Yy]$ ]]; then
 fi
 
 echo ""
-echo -e "${YELLOW}Pulling latest images...${NC}"
-$COMPOSE_CMD pull
-
+echo -e "${YELLOW}Updating services...${NC}"
 echo ""
-echo -e "${YELLOW}Updating containers...${NC}"
 
-containers_updated=false
+# Update each service
 for service in "${services_to_update[@]}"; do
+    image=$(echo "$services_json" | jq -r ".services.${service}.image // \"build\"")
     container=$($COMPOSE_CMD ps -q "$service" 2>/dev/null)
-    image=$($COMPOSE_CMD config | grep -A 10 "^  $service:" | grep "image:" | awk '{print $2}' | head -1)
 
-    # Check if container needs update
-    if [ -n "$container" ] && [ -n "$image" ]; then
-        if ! compare_image_ids "$container" "$image"; then
-            containers_updated=true
-            echo -e "${GREEN}Updating $service...${NC}"
-            $COMPOSE_CMD rm -f -s -v "$service"
-            $COMPOSE_CMD up -d --remove-orphans "$service"
-        fi
-    elif [ -n "$container" ]; then
+    if [ "$image" = "build" ] || [ -z "$image" ]; then
         # Service with custom build
-        containers_updated=true
         echo -e "${GREEN}Rebuilding $service...${NC}"
         $COMPOSE_CMD up -d --build "$service"
+    elif [ -n "$container" ]; then
+        # Running container needs update
+        echo -e "${GREEN}Updating $service...${NC}"
+        $COMPOSE_CMD rm -f -s -v "$service"
+        $COMPOSE_CMD up -d --remove-orphans "$service"
     else
-        # Container not running, just start it
+        # Container not running
         echo -e "${GREEN}Starting $service...${NC}"
         $COMPOSE_CMD up -d "$service"
-        containers_updated=true
     fi
 done
 
 echo ""
-if [ "$containers_updated" = true ]; then
-    echo -e "${GREEN}✓ Containers updated successfully!${NC}"
+echo -e "${GREEN}✓ Update complete!${NC}"
+echo ""
+echo -e "${YELLOW}Cleaning up old images...${NC}"
+docker image prune -f
 
-    # Remove old, dangling images
-    echo ""
-    echo -e "${YELLOW}Cleaning up old images...${NC}"
-    docker image prune -f
-
-    echo ""
-    echo -e "${GREEN}Update complete!${NC}"
-    echo ""
-    echo "To view logs: $COMPOSE_CMD logs -f"
-else
-    echo -e "${YELLOW}No container updates were necessary.${NC}"
-fi
+echo ""
+echo -e "${GREEN}Done!${NC}"
+echo "View logs: $COMPOSE_CMD logs -f"
