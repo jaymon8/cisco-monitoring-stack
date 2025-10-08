@@ -5,27 +5,27 @@ scrape_configs:
   - job_name: 'telemetry'
     scrape_interval: 10s
     static_configs:
-      - targets: ['$SERVER_IP:9273']
+      - targets: ['172.31.32.53:9273']
 
   - job_name: 'node'
     scrape_interval: 30s
     static_configs:
-      - targets: ['$SERVER_IP:9100']
+      - targets: ['172.31.32.53:9100']
 
   - job_name: 'cadvisor'
     scrape_interval: 30s
     metrics_path: '/metrics'
     static_configs:
-      - targets: ['$SERVER_IP:8080']
+      - targets: ['172.31.32.53:8080']
         labels:
           group: 'cadvisor'
 
   - job_name: 'cisco_sdwan_approute'
     scrape_interval: 1m
     static_configs:
-      - targets: ['$SERVER_IP:62400']
+      - targets: ['172.31.32.53:62400']
 
   - job_name: 'cisco_sdwan_interface'
     scrape_interval: 1m
     static_configs:
-      - targets: ['$SERVER_IP:62410']
+      - targets: ['172.31.32.53:62410']
