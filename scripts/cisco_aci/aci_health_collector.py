@@ -39,7 +39,7 @@ if not VERIFY_SSL:
     )
 
 # Get APIC credentials from environment variables
-apic_url = os.getenv('ACI_APIC_URL', '').split(',') if os.getenv('ACI_APIC_URL') else []
+apic_url = os.getenv('ACI_APIC_URL', '').replace('https://', '').replace('http://', '')
 apic_username = os.getenv('ACI_APIC_USERNAME', '')
 apic_password = os.getenv('ACI_APIC_PASSWORD', '')
 
@@ -62,16 +62,26 @@ influxdb_client = setup_influxdb_client(url=influxdb_url, token=influxdb_token, 
 def apic_login(apic: str, username: str, password: str) -> dict:
     """ APIC login and return session cookie """
     apic_cookie = {}
-    credentials = {'aaaUser': {'attributes': {'name': apic_username, 'pwd': apic_password }}}
+    credentials = {'aaaUser': {'attributes': {'name': username, 'pwd': password }}}
     json_credentials = json.dumps(credentials)
     base_url = 'https://' + apic + '/api/aaaLogin.json'
 
-    login_response = requests.post(base_url, data=json_credentials, verify=VERIFY_SSL, timeout=10)
+    try:
+        login_response = requests.post(base_url, data=json_credentials, verify=VERIFY_SSL, timeout=10)
+        login_response.raise_for_status()
 
-    login_response_json = json.loads(login_response.text)
-    token = login_response_json['imdata'][0]['aaaLogin']['attributes']['token']
-    apic_cookie['APIC-Cookie'] = token
-    return apic_cookie
+        login_response_json = login_response.json()
+        token = login_response_json['imdata'][0]['aaaLogin']['attributes']['token']
+        apic_cookie['APIC-Cookie'] = token
+        logger.info(f"Successfully authenticated to ACI APIC at {apic}")
+        return apic_cookie
+    except requests.exceptions.RequestException as e:
+        logger.error(f"Failed to authenticate to ACI APIC at {apic}: {e}")
+        raise
+    except (KeyError, IndexError, json.JSONDecodeError) as e:
+        logger.error(f"Failed to parse ACI APIC login response from {apic}: {e}")
+        logger.debug(f"Response text: {login_response.text if 'login_response' in locals() else 'N/A'}")
+        raise
 
 def apic_logout(apic: str, cookie:dict) -> dict:
     """ APIC logout and return response """
@@ -213,9 +223,8 @@ def write_to_influxdb(client, data_points, org, bucket):
     write_api = client.write_api(write_options=SYNCHRONOUS)
     write_api.write(bucket, org, data_points)
 
-for apic_url, apic_username, apic_password in zip(apic_url, apic_username, apic_password):
-    # Initialize the APIC connection
-    apic_cookie = apic_login(apic=apic_url, username=apic_username, password=apic_password)
+# Initialize the APIC connection
+apic_cookie = apic_login(apic=apic_url, username=apic_username, password=apic_password)
 
 # ACI System Health
 system_health = aci_system_health(apic=apic_url, cookie=apic_cookie)
