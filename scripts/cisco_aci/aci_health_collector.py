@@ -16,9 +16,13 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# Load environment variables from root .env file
-root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-dotenv_path = os.path.join(root_dir, '.env')
+# Load environment variables from .env file
+# In Docker container, .env is in /app; in local dev, it's in project root
+dotenv_path = os.path.join(os.getcwd(), '.env')
+if not os.path.exists(dotenv_path):
+    # Fallback to looking in parent directories for local development
+    root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    dotenv_path = os.path.join(root_dir, '.env')
 load_dotenv(dotenv_path)
 
 # SSL Verification Configuration
