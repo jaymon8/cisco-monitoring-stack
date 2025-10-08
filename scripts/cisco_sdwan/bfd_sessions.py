@@ -1,19 +1,27 @@
+"""
+Cisco SD-WAN BFD Sessions Collector.
+Collects BFD session data and stores in InfluxDB.
+"""
 import asyncio
-import aiohttp
-import time
 import os
 import urllib3
+import logging
 from influxdb_client import InfluxDBClient, Point
 from influxdb_client.client.write_api import SYNCHRONOUS
-from vmanage_auth import VManageAuth, get_vmanage_credentials
 from dotenv import load_dotenv
+from vmanage_auth import get_vmanage_credentials
+from common import DeviceFetcher, auth_cache
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-# Api to call
-api = "/device/bfd/sessions"
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
 
-# Load environment variables from root .env
+# Load environment variables
 root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 dotenv_path = os.path.join(root_dir, '.env')
 load_dotenv(dotenv_path)
@@ -26,78 +34,68 @@ influxdb_url = os.getenv("INFLUXDB_URL")
 influxdb_token = os.getenv("INFLUXDB_INIT_ADMIN_TOKEN")
 influxdb_org = os.getenv("INFLUXDB_INIT_ORG")
 influxdb_bucket = os.getenv("INFLUXDB_INIT_BUCKET")
-    
-# This class is used to fetch device data from the VManage API.
-class DeviceFetcher:
 
-    # This method makes a GET request to the specified URL and returns the JSON response.
-    @staticmethod
-    async def fetch(session, url, headers):
-        async with session.get(url, headers=headers, ssl=False) as response:
-            return await response.json()
+async def bfd_sessions(fetcher: DeviceFetcher, headers: dict):
+    """Collect BFD session data for all devices."""
+    device_ids = await fetcher.get_device_list(headers)
+    if not device_ids:
+        logger.error("No devices found")
+        return []
 
-    # This method gets the BFD sessions for the specified device ID.
-    @staticmethod
-    async def get_bfd_sessions(vmanage, device_id, headers):
-        async with aiohttp.ClientSession() as session:
-            base_url = f'https://{vmanage["host"]}:{vmanage["port"]}/dataservice'
-            device_url = f'{base_url}{api}?deviceId={device_id}'
-            return device_id, await DeviceFetcher.fetch(session, device_url, headers)
+    device_data = await fetcher.get_all_devices_data(device_ids, '/device/bfd/sessions', headers)
 
-    # This method gets the device data for the specified device IDs.
-    @classmethod
-    async def get_devices(cls, device_ids, vmanage, headers):
-        coroutines = [cls.get_bfd_sessions(vmanage, device_id, headers) for device_id in device_ids]
-        results = await asyncio.gather(*coroutines)
-        return results
-
-async def bfd_sessions():
-    # Create an InfluxDB client
-    client = InfluxDBClient(url=influxdb_url, token=influxdb_token)
-
-    headers = VManageAuth.authentication(vmanage)
-    base_url = f'https://{vmanage["host"]}:{vmanage["port"]}/dataservice'
-    api = '/device'
-    url = base_url + api
-
-    async with aiohttp.ClientSession() as session:
-        response = await DeviceFetcher.fetch(session, url, headers)
-
-    if response.get('error') is None:
-        device_ids = [item['system-ip'] for item in response['data']]
-    else:
-        print(f'Failed to get list of devices {response["error"]["details"]}')
-        exit()
-
-    device_data = await DeviceFetcher.get_devices(device_ids, vmanage, headers)
-
+    points = []
     for device_id, device_response in device_data:
-        if device_response.get('error') is None:
-            # Set the device name based on the value of the 'vdevice-host-name' key
-            device_name = next((data['vdevice-host-name'] for data in device_response['data'] if 'vdevice-host-name' in data), None)
-            if not device_name:
-                print(f"No 'vdevice-host-name' key found for device {device_id}")
-                continue
-
-            # Send all data points to InfluxDB
-            point = Point("cisco_sdwan_bfd_sessions").tag("device_id", device_name)
-            for data_item in device_response['data']:
-                for data_key, data_value in data_item.items():
-                    if isinstance(data_value, list):
-                        data_value = ','.join(map(str, data_value))
-                    point.field(data_key, data_value)
-
-            # Write the data to InfluxDB
-            write_api = client.write_api(write_options=SYNCHRONOUS)
-            write_api.write(bucket=influxdb_bucket, org=influxdb_org, record=point)
-
-        else:
-            print(f'Failed to get stats for device {device_id}: {device_response["error"]["details"]}')
+        if not device_response or device_response.get('error'):
+            logger.warning(f'Failed to get BFD sessions for device {device_id}')
             continue
 
-    return 'Data has been successfully printed to console and sent to InfluxDB'
+        # Get device name from response
+        device_name = next(
+            (data.get('vdevice-host-name') for data in device_response.get('data', [])
+             if 'vdevice-host-name' in data),
+            device_id
+        )
+
+        # Process BFD session data
+        for data_item in device_response.get('data', []):
+            point = Point("cisco_sdwan_bfd_sessions").tag("device", device_name)
+
+            for data_key, data_value in data_item.items():
+                if isinstance(data_value, list):
+                    data_value = ','.join(map(str, data_value))
+                point.field(data_key, data_value)
+
+            points.append(point)
+
+    logger.info(f"Collected {len(points)} BFD session data points")
+    return points
+
+async def collect_and_store():
+    """Main collection loop."""
+    fetcher = DeviceFetcher(vmanage, connector_limit=10)
+    client = InfluxDBClient(url=influxdb_url, token=influxdb_token)
+    write_api = client.write_api(write_options=SYNCHRONOUS)
+
+    while True:
+        try:
+            # Get cached authentication
+            headers = await auth_cache.get_headers(vmanage)
+
+            # Collect BFD session data
+            points = await bfd_sessions(fetcher, headers)
+
+            # Write to InfluxDB
+            if points:
+                write_api.write(bucket=influxdb_bucket, org=influxdb_org, record=points)
+                logger.info(f"Wrote {len(points)} BFD session data points to InfluxDB")
+            else:
+                logger.warning("No BFD session data to write")
+
+        except Exception as e:
+            logger.error(f"Error in collection loop: {e}")
+
+        await asyncio.sleep(60)
 
 if __name__ == '__main__':
-    while True:
-        asyncio.run(bfd_sessions())
-        time.sleep(60)  # Scrape data every 60 seconds
+    asyncio.run(collect_and_store())

@@ -20,12 +20,5 @@ scrape_configs:
         labels:
           group: 'cadvisor'
 
-  - job_name: 'cisco_sdwan_approute'
-    scrape_interval: 1m
-    static_configs:
-      - targets: ['172.31.32.53:62400']
-
-  - job_name: 'cisco_sdwan_interface'
-    scrape_interval: 1m
-    static_configs:
-      - targets: ['172.31.32.53:62410']
+  # Cisco SD-WAN metrics migrated to InfluxDB for unified storage
+  # Previously: approute (62400), interface (62410)

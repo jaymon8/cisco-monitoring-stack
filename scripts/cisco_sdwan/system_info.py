@@ -1,19 +1,27 @@
+"""
+Cisco SD-WAN System Info Collector.
+Collects system information and health data and stores in InfluxDB.
+"""
 import asyncio
-import aiohttp
-import time
 import os
 import urllib3
+import logging
 from influxdb_client import InfluxDBClient, Point
 from influxdb_client.client.write_api import SYNCHRONOUS
-from vmanage_auth import VManageAuth, get_vmanage_credentials
 from dotenv import load_dotenv
+from vmanage_auth import get_vmanage_credentials
+from common import DeviceFetcher, auth_cache
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-# Api to call
-api = "/device/system/info"
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
 
-# Load environment variables from root .env
+# Load environment variables
 root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 dotenv_path = os.path.join(root_dir, '.env')
 load_dotenv(dotenv_path)
@@ -27,82 +35,73 @@ influxdb_token = os.getenv("INFLUXDB_INIT_ADMIN_TOKEN")
 influxdb_org = os.getenv("INFLUXDB_INIT_ORG")
 influxdb_bucket = os.getenv("INFLUXDB_INIT_BUCKET")
 
-# This class is used to fetch device data from the VManage API.
-class DeviceFetcher:
+async def system_info(fetcher: DeviceFetcher, headers: dict):
+    """Collect system info for all devices."""
+    device_ids = await fetcher.get_device_list(headers)
+    if not device_ids:
+        logger.error("No devices found")
+        return []
 
-    # This method makes a GET request to the specified URL and returns the JSON response.
-    @staticmethod
-    async def fetch(session, url, headers):
-        async with session.get(url, headers=headers, ssl=False) as response:
-            return await response.json()
+    device_data = await fetcher.get_all_devices_data(device_ids, '/device/system/info', headers)
 
-    # This method gets the device data for the specified device ID.
-    @staticmethod
-    async def get_system_info(vmanage, device_id, headers):
-        async with aiohttp.ClientSession() as session:
-            base_url = f'https://{vmanage["host"]}:{vmanage["port"]}/dataservice'
-            device_url = f'{base_url}{api}?deviceId={device_id}'
-            return device_id, await DeviceFetcher.fetch(session, device_url, headers)
-
-    # This method gets the device data for the specified device IDs.
-    @classmethod
-    async def get_devices(cls, device_ids, vmanage, headers):
-        coroutines = [cls.get_system_info(vmanage, device_id, headers) for device_id in device_ids]
-        results = await asyncio.gather(*coroutines)
-        return results
-    
-async def system_info():
-    # Create an InfluxDB client
-    client = InfluxDBClient(url=influxdb_url, token=influxdb_token)
-
-    headers = VManageAuth.authentication(vmanage)
-    base_url = f'https://{vmanage["host"]}:{vmanage["port"]}/dataservice'
-    api = '/device'
-    url = base_url + api
-
-    async with aiohttp.ClientSession() as session:
-        response = await DeviceFetcher.fetch(session, url, headers)
-
-    if response.get('error') is None:
-        device_ids = [item['system-ip'] for item in response['data']]
-    else:
-        print(f'Failed to get list of devices {response["error"]["details"]}')
-        exit()
-
-    device_data = await DeviceFetcher.get_devices(device_ids, vmanage, headers)
-
+    points = []
     for device_id, device_response in device_data:
-        if device_response.get('error') is None:
-            # Set the device name based on the value of the 'host-name' key
-            device_name = next((data['host-name'] for data in device_response['data'] if 'host-name' in data), None)
-            if not device_name:
-                print(f"No 'host-name' key found for device {device_id}")
-                continue
-
-            # Send all data points to InfluxDB
-            point = Point("cisco_sdwan_system_info").tag("device_id", device_name)
-            for key, value in device_response.items():
-                if key not in ["@rid", "header"]:  # Exclude '@rid' and 'header' keys
-                    if key == "data":
-                        for data_item in value:
-                            for data_key, data_value in data_item.items():
-                                if isinstance(data_value, list):
-                                    data_value = ','.join(map(str, data_value))
-                                point.field(data_key, data_value)
-                    else:
-                        point.field(key, value)
-
-            # Write the data to InfluxDB
-            write_api = client.write_api(write_options=SYNCHRONOUS)
-            write_api.write(bucket=influxdb_bucket, org=influxdb_org, record=point)
-
-        else:
-            print(f'Failed to get stats for device {device_id}: {device_response["error"]["details"]}')
+        if not device_response or device_response.get('error'):
+            logger.warning(f'Failed to get system info for device {device_id}')
             continue
 
-    return 'Data has been successfully printed to console and sent to InfluxDB'
+        # Get device name from response
+        device_name = next(
+            (data.get('host-name') for data in device_response.get('data', [])
+             if 'host-name' in data),
+            device_id
+        )
+
+        # Process system info data
+        point = Point("cisco_sdwan_system_info").tag("device", device_name)
+
+        # Add all data fields from response, excluding metadata
+        for key, value in device_response.items():
+            if key not in ["@rid", "header"]:
+                if key == "data":
+                    for data_item in value:
+                        for data_key, data_value in data_item.items():
+                            if isinstance(data_value, list):
+                                data_value = ','.join(map(str, data_value))
+                            point.field(data_key, data_value)
+                else:
+                    point.field(key, value)
+
+        points.append(point)
+
+    logger.info(f"Collected {len(points)} system info data points")
+    return points
+
+async def collect_and_store():
+    """Main collection loop."""
+    fetcher = DeviceFetcher(vmanage, connector_limit=10)
+    client = InfluxDBClient(url=influxdb_url, token=influxdb_token)
+    write_api = client.write_api(write_options=SYNCHRONOUS)
+
+    while True:
+        try:
+            # Get cached authentication
+            headers = await auth_cache.get_headers(vmanage)
+
+            # Collect system info data
+            points = await system_info(fetcher, headers)
+
+            # Write to InfluxDB
+            if points:
+                write_api.write(bucket=influxdb_bucket, org=influxdb_org, record=points)
+                logger.info(f"Wrote {len(points)} system info data points to InfluxDB")
+            else:
+                logger.warning("No system info data to write")
+
+        except Exception as e:
+            logger.error(f"Error in collection loop: {e}")
+
+        await asyncio.sleep(60)
 
 if __name__ == '__main__':
-    while True:
-        asyncio.run(system_info())
-        time.sleep(60)  # Scrape data every 60 seconds
+    asyncio.run(collect_and_store())

@@ -16,6 +16,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
 
 # Copy application scripts (these change more frequently)
 COPY ./cisco_sdwan/vmanage_auth.py ./
+COPY ./cisco_sdwan/common.py ./
 COPY ./cisco_sdwan/approute.py ./
 COPY ./cisco_sdwan/bfd_sessions.py ./
 COPY ./cisco_sdwan/interface.py ./
@@ -35,12 +36,11 @@ RUN chmod +x run_scripts.sh && \
 # Switch to non-root user for security
 USER collector
 
-# Expose Prometheus ports for scraping
-EXPOSE 62400 62410
+# No ports exposed - data written directly to InfluxDB
 
-# Health check
+# Health check - verify processes are running
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-    CMD curl -f http://localhost:62400/metrics || exit 1
+    CMD pgrep -f "python.*approute.py" > /dev/null || exit 1
 
 # Run the shell script
 CMD ["./run_scripts.sh"]

@@ -168,14 +168,11 @@ services:
     ports:
       - "8080:8080"
 
-  # Cisco SD-WAN and ACI collectors
+  # Cisco SD-WAN and ACI collectors (all data to InfluxDB)
   sdwan:
     container_name: sdwan
     restart: unless-stopped
     build: ./scripts
-    ports:
-      - "62400:62400"
-      - "62410:62410"
     env_file:
       - ./.env
     depends_on:
