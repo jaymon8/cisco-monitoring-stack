@@ -189,7 +189,7 @@ if $COMPOSE_CMD ps 2>/dev/null | grep -q "Up"; then
 else
   # Build Docker image using Dockerfile in the scripts folder
   echo "Building Docker image..."
-  if ! docker build --no-cache -t cisco_monitoring ./scripts; then
+  if ! DOCKER_BUILDKIT=1 docker build --no-cache -t cisco_monitoring ./scripts; then
     echo "Error: Docker build failed"
     exit 1
   fi
