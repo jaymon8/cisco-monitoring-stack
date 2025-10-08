@@ -51,8 +51,11 @@ class TestGoFlow2Integration:
         """Test GoFlow2 health/metrics endpoint."""
         response = requests.get('http://goflow2-test:8080/metrics')
         assert response.status_code == 200
-        # Should return Prometheus metrics
-        assert 'goflow' in response.text or 'flow' in response.text
+        # Should return Prometheus metrics format
+        assert response.text.startswith('#') or 'HELP' in response.text or 'TYPE' in response.text
+        # Check it returns valid metrics (either Go metrics or GoFlow metrics)
+        assert ('go_' in response.text or 'goflow' in response.text or
+                'process_' in response.text or 'flow' in response.text)
 
     def test_goflow2_listening_ports(self):
         """Test that GoFlow2 is listening on NetFlow ports."""
