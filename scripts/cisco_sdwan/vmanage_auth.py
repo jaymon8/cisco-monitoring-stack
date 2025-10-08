@@ -1,6 +1,13 @@
 """
-Shared authentication module for Cisco vManage API.
+Shared authentication module for Cisco Catalyst SD-WAN Manager (formerly vManage) API.
 Provides authentication with retry logic and error handling.
+
+Authentication is session-based:
+1. Login with username/password to get JSESSIONID cookie
+2. Get XSRF token for POST operations (required for Catalyst SD-WAN 19.2+)
+3. Use JSESSIONID + XSRF token for API requests
+4. Session lifespan: 24 hours (inactivity timeout: 30 minutes)
+5. Max concurrent sessions: 100
 """
 import requests
 import urllib3
@@ -44,14 +51,14 @@ VERIFY_SSL = os.getenv('VMANAGE_VERIFY_SSL', 'false').lower() == 'true'
 if not VERIFY_SSL:
     urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
     logger.warning(
-        "SSL certificate verification is DISABLED. "
+        "SSL certificate verification is DISABLED for Catalyst SD-WAN Manager. "
         "This is insecure and should only be used with self-signed certificates. "
         "Set VMANAGE_VERIFY_SSL=true in .env to enable verification."
     )
 
 
 def get_vmanage_credentials():
-    """Load vManage credentials from environment variables."""
+    """Load Catalyst SD-WAN Manager credentials from environment variables."""
     vmanage = {
         "host": os.getenv("VMANAGE_HOST"),
         "port": os.getenv("VMANAGE_PORT"),
@@ -62,7 +69,7 @@ def get_vmanage_credentials():
     # Validate all credentials are present
     missing = [k for k, v in vmanage.items() if not v]
     if missing:
-        error_msg = f"Missing vManage credentials: {', '.join(missing)}"
+        error_msg = f"Missing Catalyst SD-WAN Manager credentials: {', '.join(missing)}"
         logger.error(error_msg)
         raise ValueError(error_msg)
 
@@ -71,7 +78,7 @@ def get_vmanage_credentials():
 
 
 class VManageAuth:
-    """Handles authentication to Cisco vManage API with retry logic."""
+    """Handles authentication to Cisco Catalyst SD-WAN Manager API with retry logic."""
 
     MAX_RETRIES = 2  # Number of retries after initial attempt (3 total attempts)
     RETRY_DELAY = 2  # seconds
@@ -79,7 +86,10 @@ class VManageAuth:
     @staticmethod
     def get_jsessionid(vmanage, retry_count=0):
         """
-        Get JSESSIONID cookie from vManage device.
+        Get JSESSIONID cookie from Catalyst SD-WAN Manager.
+
+        POST /j_security_check with x-www-form-urlencoded credentials.
+        Response contains JSESSIONID cookie if successful.
 
         Args:
             vmanage: Dictionary with host, port, username, password
@@ -111,7 +121,7 @@ class VManageAuth:
                 cookies = response.headers.get("Set-Cookie")
                 if cookies:
                     jsessionid = cookies.split(";")[0]
-                    logger.info(f"Successfully authenticated to vManage at {vmanage['host']}")
+                    logger.info(f"Successfully authenticated to Catalyst SD-WAN Manager at {vmanage['host']}")
                     return jsessionid
                 else:
                     raise Exception("No Set-Cookie header in response")
@@ -130,7 +140,10 @@ class VManageAuth:
     @staticmethod
     def get_token(vmanage, jsessionid, retry_count=0):
         """
-        Get authentication token from vManage device.
+        Get XSRF prevention token from Catalyst SD-WAN Manager.
+
+        GET /dataservice/client/token with JSESSIONID cookie.
+        Required for POST operations (Catalyst SD-WAN 19.2+).
 
         Args:
             vmanage: Dictionary with host, port, username, password
@@ -138,7 +151,7 @@ class VManageAuth:
             retry_count: Current retry attempt number
 
         Returns:
-            Authentication token string or None
+            XSRF token string or None
         """
         headers = {'Cookie': jsessionid}
         base_url = f'https://{vmanage["host"]}:{vmanage["port"]}'
@@ -170,13 +183,17 @@ class VManageAuth:
     @classmethod
     def authentication(cls, vmanage):
         """
-        Authenticate to vManage and return headers for API requests.
+        Authenticate to Catalyst SD-WAN Manager and return headers for API requests.
+
+        Performs two-step authentication:
+        1. Get JSESSIONID cookie via POST /j_security_check
+        2. Get XSRF token via GET /dataservice/client/token
 
         Args:
             vmanage: Dictionary with host, port, username, password
 
         Returns:
-            Dictionary with authentication headers
+            Dictionary with authentication headers (Cookie + X-XSRF-TOKEN)
         """
         jsessionid = cls.get_jsessionid(vmanage)
         token = cls.get_token(vmanage, jsessionid)
@@ -185,7 +202,7 @@ class VManageAuth:
             logger.error("Failed to obtain authentication token")
             sys.exit(1)
 
-        logger.info("vManage authentication successful")
+        logger.info("Catalyst SD-WAN Manager authentication successful")
 
         header = {
             'Content-Type': "application/json",
@@ -198,7 +215,10 @@ class VManageAuth:
     @staticmethod
     def logout(vmanage, jsessionid):
         """
-        Logout from vManage device.
+        Logout from Catalyst SD-WAN Manager and destroy session.
+
+        POST /logout?nocache= with JSESSIONID cookie.
+        Good security practice and releases session resources.
 
         Args:
             vmanage: Dictionary with host, port, username, password

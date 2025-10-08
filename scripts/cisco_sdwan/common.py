@@ -1,6 +1,9 @@
 """
-Shared utilities for Cisco SD-WAN data collection.
+Shared utilities for Cisco Catalyst SD-WAN data collection.
 Provides common functionality for API calls, error handling, and data fetching.
+
+Note: Cisco vManage is now called Catalyst SD-WAN Manager.
+Variable names use 'vmanage' for backward compatibility.
 """
 import asyncio
 import aiohttp
@@ -11,11 +14,11 @@ from vmanage_auth import VManageAuth
 logger = logging.getLogger(__name__)
 
 class VManageAPIError(Exception):
-    """Custom exception for vManage API errors."""
+    """Custom exception for Catalyst SD-WAN Manager API errors."""
     pass
 
 class DeviceFetcher:
-    """Handles fetching device data from vManage API with error handling and retries."""
+    """Handles fetching device data from Catalyst SD-WAN Manager API with error handling and retries."""
 
     MAX_RETRIES = 3
     RETRY_DELAY = 2  # seconds
@@ -23,7 +26,7 @@ class DeviceFetcher:
 
     def __init__(self, vmanage: Dict[str, str], connector_limit: int = 10):
         """
-        Initialize DeviceFetcher with vManage credentials.
+        Initialize DeviceFetcher with Catalyst SD-WAN Manager credentials.
 
         Args:
             vmanage: Dictionary with host, port, username, password
@@ -95,7 +98,7 @@ class DeviceFetcher:
 
     async def get_device_list(self, headers: Dict[str, str]) -> List[str]:
         """
-        Get list of all device IDs from vManage.
+        Get list of all device IDs from Catalyst SD-WAN Manager.
 
         Args:
             headers: Authentication headers
@@ -110,7 +113,7 @@ class DeviceFetcher:
 
         if response and response.get('error') is None:
             device_ids = [item['system-ip'] for item in response.get('data', [])]
-            logger.info(f"Retrieved {len(device_ids)} devices from vManage")
+            logger.info(f"Retrieved {len(device_ids)} devices from Catalyst SD-WAN Manager")
             return device_ids
         else:
             error_details = response.get('error', {}).get('details', 'Unknown error') if response else 'No response'
@@ -192,8 +195,8 @@ class SharedAuthCache:
         Get authentication headers, using cache if valid.
 
         Args:
-            vmanage: vManage credentials
-            max_age: Maximum age of cached auth in seconds
+            vmanage: Catalyst SD-WAN Manager credentials
+            max_age: Maximum age of cached auth in seconds (default: 3600 = 1 hour)
 
         Returns:
             Authentication headers
@@ -204,7 +207,7 @@ class SharedAuthCache:
 
             # Check if we need to re-authenticate
             if self._headers is None or (current_time - self._last_auth_time) > max_age:
-                logger.info("Authenticating to vManage (cache expired or empty)")
+                logger.info("Authenticating to Catalyst SD-WAN Manager (cache expired or empty)")
                 self._headers = VManageAuth.authentication(vmanage)
                 self._last_auth_time = current_time
             else:
