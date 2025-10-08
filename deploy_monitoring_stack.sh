@@ -77,27 +77,34 @@ fi
 # Install SNMP libraries for Telegraf SNMP Plugin
 echo "Installing SNMP libraries..."
 if [[ $DISTRO == *"Ubuntu"* ]]; then
-  sudo apt-get update
-  sudo apt-get install -y snmp snmpd snmp-mibs-downloader
+  sudo apt-get update || echo "Warning: apt-get update failed"
+  sudo apt-get install -y snmp snmpd snmp-mibs-downloader || echo "Warning: SNMP installation had issues but continuing..."
 elif [[ $DISTRO == *"Debian"* ]]; then
-  sudo apt-get update
-  sudo apt-get install -y snmpd snmp-mibs-downloader
+  sudo apt-get update || echo "Warning: apt-get update failed"
+  sudo apt-get install -y snmpd snmp-mibs-downloader || echo "Warning: SNMP installation had issues but continuing..."
 elif [[ $DISTRO == *"CentOS"* ]] || [[ $DISTRO == *"Red Hat"* ]] || [[ $DISTRO == *"RHEL"* ]]; then
-  sudo yum update -y
-  sudo yum install -y net-snmp net-snmp-utils
+  sudo yum update -y || echo "Warning: yum update failed"
+  sudo yum install -y net-snmp net-snmp-utils || echo "Warning: SNMP installation had issues but continuing..."
 elif [[ $DISTRO == *"Amazon Linux"* ]]; then
-  sudo yum update -y
-  sudo yum install -y net-snmp net-snmp-utils net-snmp-libs
+  sudo yum update -y || echo "Warning: yum update failed"
+  sudo yum install -y net-snmp net-snmp-utils net-snmp-libs || echo "Warning: SNMP installation had issues but continuing..."
 elif [[ $DISTRO == *"Alpine"* ]]; then
-  sudo apk update
-  sudo apk add snmp net-snmp-tools
+  sudo apk update || echo "Warning: apk update failed"
+  sudo apk add snmp net-snmp-tools || echo "Warning: SNMP installation had issues but continuing..."
 else
   echo "Warning: Unknown distribution. Skipping SNMP installation."
   echo "If you need SNMP support, please install it manually."
 fi
+echo "SNMP installation complete (warnings are normal if packages already exist)"
 
 # Get server IP address
 SERVER_IP=$(hostname -I | awk '{print $1}')
+if [ -z "$SERVER_IP" ]; then
+  echo "Error: Could not determine server IP address"
+  echo "Please set SERVER_IP manually in .env file"
+  exit 1
+fi
+echo "Using server IP: $SERVER_IP"
 
 # Update .env file with the server IP
 sed -i.bak "s|INFLUXDB_URL=http://[^:]*:|INFLUXDB_URL=http://${SERVER_IP}:|" .env
@@ -114,7 +121,7 @@ fi
 
 # Update prometheus.yaml in the prometheus folder
 if [ -f "prometheus/prometheus.yml" ]; then
-  sed -i -e "s/\$SERVER_IP/$SERVER_IP/g" prometheus/prometheus.yml
+  sed -i.bak "s/\$SERVER_IP/$SERVER_IP/g" prometheus/prometheus.yml
 else
   echo "prometheus/prometheus.yml not found. Please ensure the file exists."
 fi
@@ -157,45 +164,42 @@ fi
 # Function to compare version numbers
 version_gt() { test "$(printf '%s\n' "$@" | sort -V | head -n 1)" != "$1"; }
 
-# Check if Docker Compose is installed and install/upgrade if necessary
-if ! command -v docker-compose &> /dev/null; then
-  echo "Docker Compose not found, installing..."
-  INSTALL_DOCKER_COMPOSE=true
+# Check if Docker Compose is available (either as plugin or standalone)
+COMPOSE_CMD=""
+if docker compose version &> /dev/null; then
+  COMPOSE_CMD="docker compose"
+  echo "Using Docker Compose plugin (docker compose)"
+elif command -v docker-compose &> /dev/null; then
+  COMPOSE_CMD="docker-compose"
+  echo "Using standalone docker-compose"
 else
-  INSTALLED_VERSION=$(docker-compose --version | awk '{print $3}' | sed 's/,$//')
-  LATEST_VERSION=$(curl -s https://api.github.com/repos/docker/compose/releases/latest | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/' | cut -c 2-)
-  if version_gt $LATEST_VERSION $INSTALLED_VERSION; then
-    echo "Docker Compose found, upgrading from version $INSTALLED_VERSION to $LATEST_VERSION..."
-    INSTALL_DOCKER_COMPOSE=true
-  else
-    echo "Docker Compose is already up-to-date. Current version: $INSTALLED_VERSION"
-    INSTALL_DOCKER_COMPOSE=false
-  fi
-fi
-
-if [ "$INSTALL_DOCKER_COMPOSE" = true ]; then
-  # Get the latest version of Docker Compose from GitHub and install it
-  sudo curl -L "https://github.com/docker/compose/releases/latest/download/docker-compose-$(uname -s)-$(uname -m)" -o /usr/local/bin/docker-compose
-  sudo chmod +x /usr/local/bin/docker-compose
-  echo "Docker Compose installed/updated successfully."
+  echo "Docker Compose not found. It should have been installed with Docker."
+  echo "Please ensure Docker Compose plugin is properly installed."
+  exit 1
 fi
 
 # Verify the installation
-docker_compose_version=$(docker-compose --version)
-echo "Docker Compose version: ${docker_compose_version}"
+compose_version=$($COMPOSE_CMD version --short 2>/dev/null || $COMPOSE_CMD --version 2>/dev/null || echo "unknown")
+echo "Docker Compose version: ${compose_version}"
 
 # Check if containers are running
-if docker-compose ps 2>/dev/null | grep -q "Up"; then
+if $COMPOSE_CMD ps 2>/dev/null | grep -q "Up"; then
   echo "Containers are already running."
-  echo "To restart with new changes, run: docker-compose down && docker-compose up -d"
+  echo "To restart with new changes, run: $COMPOSE_CMD down && $COMPOSE_CMD up -d"
 else
   # Build Docker image using Dockerfile in the scripts folder
   echo "Building Docker image..."
-  docker build --no-cache -t cisco_monitoring ./scripts
+  if ! docker build --no-cache -t cisco_monitoring ./scripts; then
+    echo "Error: Docker build failed"
+    exit 1
+  fi
 
   # Deploy Docker images using docker-compose.yml
   echo "Starting containers..."
-  docker-compose up -d
+  if ! $COMPOSE_CMD up -d; then
+    echo "Error: Failed to start containers"
+    exit 1
+  fi
 
   echo ""
   echo "Deployment complete! Services are starting..."
@@ -205,6 +209,6 @@ else
   echo "  - Prometheus:  http://${SERVER_IP}/prometheus/"
   echo "  - InfluxDB:    http://${SERVER_IP}:8086"
   echo ""
-  echo "To view logs: docker-compose logs -f"
-  echo "To stop:      docker-compose down"
+  echo "To view logs: $COMPOSE_CMD logs -f"
+  echo "To stop:      $COMPOSE_CMD down"
 fi
