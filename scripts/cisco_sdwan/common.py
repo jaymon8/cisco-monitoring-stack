@@ -2,7 +2,7 @@
 Shared utilities for Cisco Catalyst SD-WAN data collection.
 Provides common functionality for API calls, error handling, and data fetching.
 
-Note: Cisco vManage is now called Catalyst SD-WAN Manager.
+Note: Uses Cisco Catalyst SD-WAN Manager API.
 Variable names use 'vmanage' for backward compatibility.
 """
 import asyncio

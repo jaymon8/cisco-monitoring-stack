@@ -26,7 +26,7 @@ root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__fil
 dotenv_path = os.path.join(root_dir, '.env')
 load_dotenv(dotenv_path)
 
-# Load vManage credentials
+# Load Catalyst SD-WAN Manager credentials
 vmanage = get_vmanage_credentials()
 
 # Get InfluxDB environment variables
