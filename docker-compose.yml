@@ -234,6 +234,15 @@ services:
     build:
       context: ./netflow
       dockerfile: Dockerfile
+    environment:
+      - INFLUXDB_URL=${INFLUXDB_URL:-http://influxdb:8086}
+      - INFLUXDB_INIT_ADMIN_TOKEN=${INFLUXDB_INIT_ADMIN_TOKEN}
+      - INFLUXDB_INIT_ORG=${INFLUXDB_INIT_ORG}
+      - INFLUXDB_NETFLOW_BUCKET=${INFLUXDB_NETFLOW_BUCKET:-netflow}
+      - NETFLOW_BATCH_SIZE=${NETFLOW_BATCH_SIZE:-1000}
+      - NETFLOW_WRITE_BUFFER=${NETFLOW_WRITE_BUFFER:-10000}
+      - NETFLOW_ENABLE_AGG=${NETFLOW_ENABLE_AGG:-false}
+      - NETFLOW_AGG_WINDOW=${NETFLOW_AGG_WINDOW:-60}
     env_file:
       - ./.env
     volumes:
@@ -246,11 +255,11 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
-          memory: 256M
+          cpus: '1.0'
+          memory: 512M
         reservations:
-          cpus: '0.1'
-          memory: 128M
+          cpus: '0.25'
+          memory: 256M
 
 volumes:
   grafana_data:
