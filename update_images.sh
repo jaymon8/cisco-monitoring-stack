@@ -12,9 +12,10 @@ echo "======================================"
 echo ""
 
 # Check if docker-compose or docker compose is available
-if command -v docker-compose &> /dev/null; then
+# Test actual functionality, not just existence (to avoid alias issues)
+if docker-compose version &> /dev/null 2>&1; then
     COMPOSE_CMD="docker-compose"
-elif command -v docker &> /dev/null && docker compose version &> /dev/null; then
+elif docker compose version &> /dev/null 2>&1; then
     COMPOSE_CMD="docker compose"
 else
     echo -e "${RED}Error: Neither docker-compose nor docker compose is available${NC}"
