@@ -38,8 +38,8 @@ influxdb_org = os.getenv("INFLUXDB_INIT_ORG")
 influxdb_bucket = os.getenv("INFLUXDB_INIT_BUCKET")
 
 async def get_device_mapping(fetcher: DeviceFetcher, headers: dict):
-    """Get mapping of device IPs to hostnames."""
-    device_ids = await fetcher.get_device_list(headers)
+    """Get mapping of device IPs to hostnames (edge devices only, excludes controllers)."""
+    device_ids = await fetcher.get_device_list(headers, exclude_controllers=True)
     if not device_ids:
         return {}
 
@@ -55,7 +55,7 @@ async def get_device_mapping(fetcher: DeviceFetcher, headers: dict):
         else:
             logger.warning(f'Failed to get hostname for device {device_id}')
 
-    logger.info(f"Built device mapping with {len(device_mapping)} devices")
+    logger.info(f"Built device mapping with {len(device_mapping)} edge devices")
     return device_mapping
 
 def extract_parts(name: str):

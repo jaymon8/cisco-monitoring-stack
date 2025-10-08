@@ -96,15 +96,16 @@ class DeviceFetcher:
             logger.error(f"Unexpected error fetching {url}: {e}")
             return None
 
-    async def get_device_list(self, headers: Dict[str, str]) -> List[str]:
+    async def get_device_list(self, headers: Dict[str, str], exclude_controllers: bool = True) -> List[str]:
         """
         Get list of all device IDs from Catalyst SD-WAN Manager.
 
         Args:
             headers: Authentication headers
+            exclude_controllers: If True, exclude controller devices (vmanage, vbond, vsmart)
 
         Returns:
-            List of device system IPs
+            List of device system IPs (edge devices only if exclude_controllers=True)
         """
         url = f'{self.base_url}/device'
 
@@ -112,9 +113,24 @@ class DeviceFetcher:
             response = await self.fetch(session, url, headers)
 
         if response and response.get('error') is None:
-            device_ids = [item['system-ip'] for item in response.get('data', [])]
-            logger.info(f"Retrieved {len(device_ids)} devices from Catalyst SD-WAN Manager")
-            return device_ids
+            devices = response.get('data', [])
+
+            if exclude_controllers:
+                # Filter out controller devices (vmanage, vbond, vsmart)
+                controller_types = {'vmanage', 'vbond', 'vsmart'}
+                edge_devices = [
+                    item['system-ip'] for item in devices
+                    if item.get('device-type', '').lower() not in controller_types
+                ]
+                logger.info(
+                    f"Retrieved {len(edge_devices)} edge devices from Catalyst SD-WAN Manager "
+                    f"(excluded {len(devices) - len(edge_devices)} controllers)"
+                )
+                return edge_devices
+            else:
+                device_ids = [item['system-ip'] for item in devices]
+                logger.info(f"Retrieved {len(device_ids)} devices from Catalyst SD-WAN Manager")
+                return device_ids
         else:
             error_details = response.get('error', {}).get('details', 'Unknown error') if response else 'No response'
             logger.error(f'Failed to get device list: {error_details}')

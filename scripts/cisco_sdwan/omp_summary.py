@@ -36,10 +36,10 @@ influxdb_org = os.getenv("INFLUXDB_INIT_ORG")
 influxdb_bucket = os.getenv("INFLUXDB_INIT_BUCKET")
 
 async def omp_summary(fetcher: DeviceFetcher, headers: dict):
-    """Collect OMP summary data for all devices."""
-    device_ids = await fetcher.get_device_list(headers)
+    """Collect OMP summary data for edge devices (excludes controllers)."""
+    device_ids = await fetcher.get_device_list(headers, exclude_controllers=True)
     if not device_ids:
-        logger.error("No devices found")
+        logger.error("No edge devices found")
         return []
 
     device_data = await fetcher.get_all_devices_data(device_ids, '/device/omp/summary', headers)
