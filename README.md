@@ -266,6 +266,7 @@ The monitoring stack now includes comprehensive NetFlow/IPFIX collection for adv
 
 - **[NetFlow Setup Guide](docs/NETFLOW_SETUP.md)**: Complete setup, troubleshooting, and optimization
 - **[Cisco Configuration Examples](docs/NETFLOW_CISCO_CONFIG.md)**: IOS, IOS-XE, IOS-XR, NX-OS, SD-WAN, ASA/FTD
+- **[Performance Tuning Guide](docs/NETFLOW_PERFORMANCE.md)**: Optimize for 1M+ flows/minute, reduce storage by 90%
 
 ### Ports Used
 
@@ -406,6 +407,12 @@ GitHub Actions automatically runs on every push and pull request:
 - ✅ **ShellCheck**: Bash script validation
 
 View test results: ![CI Status](https://github.com/Swaeltjie/cisco-monitoring-stack/workflows/CI%2FCD%20Pipeline/badge.svg)
+
+**NetFlow Testing**:
+- Unit tests for flow parsing, protocol mapping, batching logic
+- Integration tests for GoFlow2 → Bridge → InfluxDB data flow
+- Performance tests for bulk flow ingestion (1000+ flows)
+- Mock flow data generators for testing
 
 ### Test Environment
 

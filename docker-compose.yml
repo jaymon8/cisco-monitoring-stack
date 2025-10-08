@@ -209,8 +209,7 @@ services:
     command: [
       "-listen", "netflow://:2055",
       "-listen", "nfl://:2056",
-      "-listen", "sflow://:6343",
-      "-listen", "ipfix://:4739"
+      "-listen", "sflow://:6343"
     ]
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080/metrics || exit 1"]
