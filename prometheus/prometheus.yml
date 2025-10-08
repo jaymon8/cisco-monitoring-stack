@@ -20,5 +20,13 @@ scrape_configs:
         labels:
           group: 'cadvisor'
 
+  - job_name: 'goflow2'
+    scrape_interval: 30s
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['goflow2:8080']
+        labels:
+          group: 'netflow'
+
   # Cisco SD-WAN metrics migrated to InfluxDB for unified storage
   # Previously: approute (62400), interface (62410)

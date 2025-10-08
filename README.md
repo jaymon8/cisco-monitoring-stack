@@ -8,6 +8,7 @@ A comprehensive, production-ready monitoring solution for Cisco infrastructure u
 
 - **📊 Real-time Monitoring**: Continuous data collection from Cisco SD-WAN vManage, ACI APIC, and SNMP-enabled devices
 - **🎨 Beautiful Dashboards**: Pre-configured Grafana dashboards for device and system metrics
+- **🌊 NetFlow/IPFIX Analytics**: Deep network traffic visibility with top talkers, security analytics, and flow forensics
 - **🔄 Automatic Retries**: Built-in retry logic for reliable data collection
 - **🐳 Fully Containerized**: One-command deployment using Docker Compose
 - **🔐 Secure by Default**: Environment-based credential management
@@ -29,22 +30,22 @@ A comprehensive, production-ready monitoring solution for Cisco infrastructure u
     │   (Port 3000)    │         │  (Port 9090)   │
     └────────┬─────────┘         └───────┬────────┘
              │                            │
-             │         ┌──────────────────┘
-             │         │
-    ┌────────▼─────────▼────────┐
-    │      InfluxDB             │
-    │     (Port 8086)           │
-    └────────▲──────────────────┘
-             │
-    ┌────────┴──────────────────┐
-    │      Telegraf             │
-    │  (SNMP/Telemetry)         │
-    └────────▲──────────────────┘
-             │
-    ┌────────┴──────────────────┐
-    │   Python Collectors       │
-    │  (Cisco SD-WAN/ACI)       │
-    └───────────────────────────┘
+             │         ┌──────────────────┴────────┐
+             │         │                            │
+    ┌────────▼─────────▼────────┐         ┌────────▼─────────┐
+    │      InfluxDB             │         │    GoFlow2       │
+    │     (Port 8086)           │         │  (NetFlow/IPFIX) │
+    └────────▲──────────────────┘         └────────▲─────────┘
+             │                                      │
+    ┌────────┴──────────────────┐         ┌────────┴─────────┐
+    │      Telegraf             │         │ NetFlow Bridge   │
+    │  (SNMP/Telemetry)         │         │  (Flow->InfluxDB)│
+    └────────▲──────────────────┘         └──────────────────┘
+             │                                      │
+    ┌────────┴──────────────────┐         ┌────────┴─────────┐
+    │   Python Collectors       │         │ Cisco Devices    │
+    │  (Cisco SD-WAN/ACI)       │         │ (NetFlow Export) │
+    └───────────────────────────┘         └──────────────────┘
 ```
 
 ## 📋 Prerequisites
@@ -135,6 +136,10 @@ The stack includes pre-configured dashboards for:
 - **Tenant Metrics**: EPG and BD statistics
 - **Fault Management**: Active faults and warnings
 
+### NetFlow/IPFIX Analytics
+- **NetFlow Overview**: Top talkers, protocol distribution, traffic trends, application analysis
+- **NetFlow Security**: DDoS detection, port scan identification, anomaly detection, threat indicators
+
 ### System Monitoring
 - **Node Exporter**: Host metrics (CPU, memory, disk, network)
 - **cAdvisor**: Container resource usage and performance
@@ -203,19 +208,74 @@ cisco-monitoring-stack/
 │   ├── nginx.conf
 │   └── ssl/                  # SSL certificates
 │
-└── scripts/                  # Python collectors
-    ├── Dockerfile
-    ├── requirements.txt
-    ├── cisco_sdwan/          # SD-WAN collectors
-    │   ├── vmanage_auth.py   # Shared authentication
-    │   ├── approute.py
-    │   ├── bfd_sessions.py
-    │   ├── interface.py
-    │   ├── omp_summary.py
-    │   └── system_info.py
-    └── cisco_aci/            # ACI collectors
-        └── aci_health_collector.py
+├── scripts/                  # Python collectors
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   ├── cisco_sdwan/          # SD-WAN collectors
+│   │   ├── vmanage_auth.py   # Shared authentication
+│   │   ├── approute.py
+│   │   ├── bfd_sessions.py
+│   │   ├── interface.py
+│   │   ├── omp_summary.py
+│   │   └── system_info.py
+│   └── cisco_aci/            # ACI collectors
+│       └── aci_health_collector.py
+│
+├── netflow/                  # NetFlow/IPFIX collection
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   └── netflow_bridge.py     # GoFlow2 to InfluxDB bridge
+│
+└── docs/                     # Documentation
+    ├── NETFLOW_SETUP.md      # NetFlow setup guide
+    └── NETFLOW_CISCO_CONFIG.md # Cisco config examples
 ```
+
+## 🌊 NetFlow/IPFIX Deep Dive
+
+The monitoring stack now includes comprehensive NetFlow/IPFIX collection for advanced network analytics:
+
+### What's Included
+
+- **GoFlow2 Collector**: Modern, high-performance NetFlow/IPFIX/sFlow collector
+- **Automatic InfluxDB Integration**: Flows stored in dedicated `netflow` bucket
+- **Pre-built Dashboards**: Overview and security analytics dashboards
+- **Multi-Protocol Support**: NetFlow v5/v9, IPFIX, sFlow
+
+### Quick Setup
+
+1. **Deploy the stack** (NetFlow components included automatically):
+   ```bash
+   sudo ./deploy_monitoring_stack.sh
+   ```
+
+2. **Configure your Cisco devices** to export NetFlow (see [docs/NETFLOW_CISCO_CONFIG.md](docs/NETFLOW_CISCO_CONFIG.md)):
+   ```cisco
+   ip flow-export version 9
+   ip flow-export destination <YOUR_SERVER_IP> 2056
+   interface GigabitEthernet0/0
+     ip flow ingress
+     ip flow egress
+   ```
+
+3. **Access dashboards** in Grafana:
+   - NetFlow Overview: Top talkers, protocols, traffic trends
+   - NetFlow Security: DDoS detection, port scans, anomalies
+
+### Documentation
+
+- **[NetFlow Setup Guide](docs/NETFLOW_SETUP.md)**: Complete setup, troubleshooting, and optimization
+- **[Cisco Configuration Examples](docs/NETFLOW_CISCO_CONFIG.md)**: IOS, IOS-XE, IOS-XR, NX-OS, SD-WAN, ASA/FTD
+
+### Ports Used
+
+| Protocol | Port | Purpose |
+|----------|------|---------|
+| NetFlow v5 | 2055/udp | Legacy NetFlow |
+| NetFlow v9 | 2056/udp | Flexible NetFlow |
+| IPFIX | 4739/udp | Industry standard |
+| sFlow | 6343/udp | Sampled flows |
+| GoFlow2 Metrics | 8081/tcp | Prometheus metrics |
 
 ## 🔐 Security Considerations
 

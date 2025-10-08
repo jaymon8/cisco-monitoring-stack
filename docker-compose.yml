@@ -189,10 +189,74 @@ services:
           cpus: '0.25'
           memory: 128M
 
+  # NetFlow/IPFIX Collector - GoFlow2
+  goflow2:
+    image: netsampler/goflow2:latest
+    container_name: goflow2
+    restart: unless-stopped
+    ports:
+      - "2055:2055/udp"  # NetFlow v5
+      - "2056:2056/udp"  # NetFlow v9
+      - "4739:4739/udp"  # IPFIX
+      - "6343:6343/udp"  # sFlow
+      - "8081:8080"      # HTTP metrics/API
+    environment:
+      - GOFLOW2_FORMAT=json
+      - GOFLOW2_TRANSPORT=file
+      - GOFLOW2_TRANSPORT.FILE.PATH=/flows/flows.json
+    volumes:
+      - netflow_data:/flows
+    command: [
+      "-listen", "netflow://:2055",
+      "-listen", "nfl://:2056",
+      "-listen", "sflow://:6343",
+      "-listen", "ipfix://:4739"
+    ]
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080/metrics || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+
+  # NetFlow to InfluxDB Bridge
+  netflow-bridge:
+    container_name: netflow-bridge
+    restart: unless-stopped
+    build:
+      context: ./netflow
+      dockerfile: Dockerfile
+    env_file:
+      - ./.env
+    volumes:
+      - netflow_data:/flows:ro
+    depends_on:
+      influxdb:
+        condition: service_healthy
+      goflow2:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
+
 volumes:
   grafana_data:
   grafana_plugins:
   telegraf_data:
   influxdb_lib:
   prometheus_data:
+  netflow_data:
   data:
