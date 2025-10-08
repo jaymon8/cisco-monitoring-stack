@@ -190,17 +190,27 @@ else
   # Build Docker image using Dockerfile in the scripts folder
   echo "Building Docker image..."
 
-  # Test if BuildKit actually works (not just version check)
-  if DOCKER_BUILDKIT=1 docker build --help &> /dev/null; then
-    echo "Using BuildKit"
-    BUILD_CMD="DOCKER_BUILDKIT=1 docker build"
-  else
-    echo "Using legacy builder (BuildKit not available)"
-    BUILD_CMD="DOCKER_BUILDKIT=0 docker build"
+  # Try multiple build methods in order of preference
+  BUILD_SUCCESS=false
+
+  # Try docker buildx build first (modern BuildKit)
+  if docker buildx build --help &> /dev/null 2>&1; then
+    echo "Using docker buildx build"
+    if docker buildx build --no-cache -t cisco_monitoring ./scripts; then
+      BUILD_SUCCESS=true
+    fi
   fi
 
-  if ! eval "$BUILD_CMD --no-cache -t cisco_monitoring ./scripts"; then
-    echo "Error: Docker build failed"
+  # If buildx failed, try legacy docker build
+  if [ "$BUILD_SUCCESS" = false ]; then
+    echo "Using legacy docker build"
+    if DOCKER_BUILDKIT=0 docker build --no-cache -t cisco_monitoring ./scripts; then
+      BUILD_SUCCESS=true
+    fi
+  fi
+
+  if [ "$BUILD_SUCCESS" = false ]; then
+    echo "Error: Docker build failed with all methods"
     exit 1
   fi
 
