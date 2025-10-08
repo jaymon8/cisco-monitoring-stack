@@ -176,6 +176,8 @@ services:
     ports:
       - "62400:62400"
       - "62410:62410"
+    env_file:
+      - ./.env
     depends_on:
       influxdb:
         condition: service_healthy
