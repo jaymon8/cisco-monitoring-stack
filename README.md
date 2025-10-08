@@ -4,6 +4,24 @@ A comprehensive, production-ready monitoring solution for Cisco infrastructure u
 
 ![Cisco SD-WAN Dashboard](grafana/provisioning/dashboards/screenshots/cisco-sdwan.jpeg)
 
+## 📑 Table of Contents
+
+- [✨ Features](#-features)
+- [🏗️ Architecture](#️-architecture)
+- [📋 Prerequisites](#-prerequisites)
+- [🚀 Quick Start](#-quick-start)
+- [📊 Available Dashboards](#-available-dashboards)
+- [🔧 Management Commands](#-management-commands)
+- [📁 Directory Structure](#-directory-structure)
+- [🌊 NetFlow/IPFIX Deep Dive](#-netflowipfix-deep-dive)
+- [🔐 Security Considerations](#-security-considerations)
+- [🐛 Troubleshooting](#-troubleshooting)
+- [🔄 Automatic Data Collection](#-automatic-data-collection)
+- [🧪 Testing](#-testing)
+- [📈 Performance Tips](#-performance-tips)
+- [🤝 Contributing](#-contributing)
+- [📝 License](#-license)
+
 ## ✨ Features
 
 - **📊 Real-time Monitoring**: Continuous data collection from Cisco SD-WAN vManage, ACI APIC, and SNMP-enabled devices
