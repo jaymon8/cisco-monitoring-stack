@@ -189,7 +189,17 @@ if $COMPOSE_CMD ps 2>/dev/null | grep -q "Up"; then
 else
   # Build Docker image using Dockerfile in the scripts folder
   echo "Building Docker image..."
-  if ! DOCKER_BUILDKIT=1 docker build --no-cache -t cisco_monitoring ./scripts; then
+
+  # Check if buildx is available for BuildKit
+  if docker buildx version &> /dev/null; then
+    echo "Using BuildKit (buildx available)"
+    BUILD_CMD="DOCKER_BUILDKIT=1 docker build"
+  else
+    echo "Using legacy builder (buildx not available)"
+    BUILD_CMD="docker build"
+  fi
+
+  if ! eval "$BUILD_CMD --no-cache -t cisco_monitoring ./scripts"; then
     echo "Error: Docker build failed"
     exit 1
   fi
