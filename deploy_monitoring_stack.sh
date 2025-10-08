@@ -190,13 +190,13 @@ else
   # Build Docker image using Dockerfile in the scripts folder
   echo "Building Docker image..."
 
-  # Check if buildx is available for BuildKit
-  if docker buildx version &> /dev/null; then
-    echo "Using BuildKit (buildx available)"
+  # Test if BuildKit actually works (not just version check)
+  if DOCKER_BUILDKIT=1 docker build --help &> /dev/null; then
+    echo "Using BuildKit"
     BUILD_CMD="DOCKER_BUILDKIT=1 docker build"
   else
-    echo "Using legacy builder (buildx not available)"
-    BUILD_CMD="docker build"
+    echo "Using legacy builder (BuildKit not available)"
+    BUILD_CMD="DOCKER_BUILDKIT=0 docker build"
   fi
 
   if ! eval "$BUILD_CMD --no-cache -t cisco_monitoring ./scripts"; then
