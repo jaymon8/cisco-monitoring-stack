@@ -21,11 +21,9 @@ from netflow_bridge import (
 class TestCreateInfluxDBClient(unittest.TestCase):
     """Test InfluxDB client creation."""
 
-    @patch.dict(os.environ, {
-        'INFLUXDB_URL': 'http://test-influxdb:8086',
-        'INFLUXDB_INIT_ADMIN_TOKEN': 'test-token',
-        'INFLUXDB_INIT_ORG': 'test-org'
-    })
+    @patch('netflow_bridge.INFLUXDB_URL', 'http://test-influxdb:8086')
+    @patch('netflow_bridge.INFLUXDB_TOKEN', 'test-token')
+    @patch('netflow_bridge.INFLUXDB_ORG', 'test-org')
     @patch('netflow_bridge.InfluxDBClient')
     def test_create_client_success(self, mock_client_class):
         """Test successful client creation."""
@@ -41,7 +39,9 @@ class TestCreateInfluxDBClient(unittest.TestCase):
         mock_client_class.assert_called_once_with(
             url='http://test-influxdb:8086',
             token='test-token',
-            org='test-org'
+            org='test-org',
+            timeout=30_000,
+            enable_gzip=True
         )
         mock_client.health.assert_called_once()
 
@@ -62,10 +62,8 @@ class TestCreateInfluxDBClient(unittest.TestCase):
 class TestCreateBucket(unittest.TestCase):
     """Test bucket creation."""
 
-    @patch.dict(os.environ, {
-        'INFLUXDB_INIT_ORG': 'test-org',
-        'INFLUXDB_NETFLOW_BUCKET': 'netflow-test'
-    })
+    @patch('netflow_bridge.INFLUXDB_ORG', 'test-org')
+    @patch('netflow_bridge.INFLUXDB_BUCKET', 'netflow-test')
     def test_create_bucket_when_not_exists(self):
         """Test bucket creation when it doesn't exist."""
         mock_client = Mock()
@@ -86,9 +84,7 @@ class TestCreateBucket(unittest.TestCase):
         self.assertEqual(call_args[1]['bucket_name'], 'netflow-test')
         self.assertEqual(call_args[1]['org_id'], 'test-org-id')
 
-    @patch.dict(os.environ, {
-        'INFLUXDB_NETFLOW_BUCKET': 'netflow-test'
-    })
+    @patch('netflow_bridge.INFLUXDB_BUCKET', 'netflow-test')
     def test_skip_create_when_bucket_exists(self):
         """Test that bucket creation is skipped when bucket exists."""
         mock_client = Mock()
