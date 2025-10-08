@@ -107,6 +107,13 @@ services:
       - /usr/share/snmp/mibs:/usr/share/snmp/mibs:ro
       - /var/lib/mibs/iana:/usr/share/snmp/mibs/iana:ro
       - /var/lib/mibs/ietf:/usr/share/snmp/mibs/ietf:ro
+    environment:
+      - INFLUXDB_URL=${INFLUXDB_URL:-http://influxdb:8086}
+      - INFLUXDB_INIT_ADMIN_TOKEN=${INFLUXDB_INIT_ADMIN_TOKEN}
+      - INFLUXDB_INIT_ORG=${INFLUXDB_INIT_ORG}
+      - INFLUXDB_INIT_BUCKET=${INFLUXDB_INIT_BUCKET}
+    env_file:
+      - ./.env
     command: telegraf --config /etc/telegraf/telegraf.conf
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:9273/metrics || exit 1"]
