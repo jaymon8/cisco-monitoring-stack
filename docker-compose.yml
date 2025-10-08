@@ -1,5 +1,3 @@
-version: '3'
-
 services:
   grafana:
     image: grafana/grafana:latest
@@ -208,7 +206,7 @@ services:
       - netflow_data:/flows
     command: [
       "-listen", "netflow://:2055",
-      "-listen", "nfl://:2056",
+      "-listen", "netflow://:2056",
       "-listen", "sflow://:6343"
     ]
     healthcheck:
