@@ -231,5 +231,51 @@ class SharedAuthCache:
 
             return self._headers
 
-# Global auth cache instance
+
+class SharedDeviceListCache:
+    """Cache device list to reduce API calls."""
+
+    def __init__(self):
+        self._device_list = None
+        self._last_fetch_time = 0
+        self._lock = asyncio.Lock()
+
+    async def get_device_list(
+        self,
+        fetcher: DeviceFetcher,
+        headers: Dict[str, str],
+        exclude_controllers: bool = True,
+        max_age: int = 43200  # 12 hours
+    ) -> List[str]:
+        """
+        Get device list, using cache if valid.
+
+        Args:
+            fetcher: DeviceFetcher instance
+            headers: Authentication headers
+            exclude_controllers: If True, exclude controller devices
+            max_age: Maximum age of cached device list in seconds (default: 43200 = 12 hours)
+
+        Returns:
+            List of device system IPs
+        """
+        async with self._lock:
+            import time
+            current_time = time.time()
+
+            # Check if we need to refresh the device list
+            if self._device_list is None or (current_time - self._last_fetch_time) > max_age:
+                logger.info("Fetching device list from Catalyst SD-WAN Manager (cache expired or empty)")
+                self._device_list = await fetcher.get_device_list(headers, exclude_controllers)
+                self._last_fetch_time = current_time
+                logger.info(f"Device list cached for 12 hours ({len(self._device_list)} devices)")
+            else:
+                time_until_refresh = int((max_age - (current_time - self._last_fetch_time)) / 60)
+                logger.info(f"Using cached device list ({len(self._device_list)} devices, refreshes in {time_until_refresh} min)")
+
+            return self._device_list
+
+
+# Global cache instances
 auth_cache = SharedAuthCache()
+device_list_cache = SharedDeviceListCache()

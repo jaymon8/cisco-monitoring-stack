@@ -12,7 +12,7 @@ from influxdb_client import InfluxDBClient, Point
 from influxdb_client.client.write_api import SYNCHRONOUS
 from dotenv import load_dotenv
 from vmanage_auth import get_vmanage_credentials
-from common import DeviceFetcher, auth_cache
+from common import DeviceFetcher, auth_cache, device_list_cache
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -39,7 +39,7 @@ influxdb_bucket = os.getenv("INFLUXDB_INIT_BUCKET")
 
 async def get_device_mapping(fetcher: DeviceFetcher, headers: dict):
     """Get mapping of device IPs to hostnames (edge devices only, excludes controllers)."""
-    device_ids = await fetcher.get_device_list(headers, exclude_controllers=True)
+    device_ids = await device_list_cache.get_device_list(fetcher, headers, exclude_controllers=True)
     if not device_ids:
         return {}
 
