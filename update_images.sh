@@ -96,29 +96,50 @@ while IFS= read -r line; do
     service=$(echo "$line" | cut -d':' -f1)
     image=$(echo "$line" | cut -d':' -f2- | xargs)
 
-    if [ "$image" = "build" ]; then
-        services_to_update+=("$service")
-        echo -e "${GREEN}✓ $service${NC} - will rebuild"
-        continue
-    fi
-
-    # Get container image ID
+    # Get container info
     container=$($COMPOSE_CMD ps -q "$service" 2>/dev/null)
 
     if [ -z "$container" ]; then
         services_to_update+=("$service")
-        echo -e "${GREEN}✓ $service${NC} - not running, will start"
+        if [ "$image" = "build" ]; then
+            echo -e "${GREEN}✓ $service${NC} - not running, will build and start"
+        else
+            echo -e "${GREEN}✓ $service${NC} - not running, will start"
+        fi
         continue
     fi
 
+    # Get current container's image ID
     container_image_id=$(docker container inspect -f '{{.Image}}' "$container" 2>/dev/null)
-    latest_image_id=$(docker image inspect -f '{{.Id}}' "$image" 2>/dev/null)
 
-    if [ "$container_image_id" != "$latest_image_id" ]; then
-        services_to_update+=("$service")
-        echo -e "${GREEN}✓ $service${NC} - update available"
+    if [ "$image" = "build" ]; then
+        # For custom builds, check if the built image exists and matches the running container
+        # Get the image name that docker-compose would use for this service
+        built_image_name="cisco-monitoring-stack-${service}"
+        built_image_id=$(docker image inspect -f '{{.Id}}' "$built_image_name" 2>/dev/null)
+
+        if [ -z "$built_image_id" ]; then
+            # No built image exists locally
+            services_to_update+=("$service")
+            echo -e "${GREEN}✓ $service${NC} - custom build, image not found locally"
+        elif [ "$container_image_id" != "$built_image_id" ]; then
+            # Built image exists but differs from running container
+            services_to_update+=("$service")
+            echo -e "${GREEN}✓ $service${NC} - custom build, rebuild needed"
+        else
+            # Built image matches running container
+            echo -e "  $service - up to date"
+        fi
     else
-        echo -e "  $service - up to date"
+        # For pulled images, compare with latest pulled version
+        latest_image_id=$(docker image inspect -f '{{.Id}}' "$image" 2>/dev/null)
+
+        if [ "$container_image_id" != "$latest_image_id" ]; then
+            services_to_update+=("$service")
+            echo -e "${GREEN}✓ $service${NC} - update available"
+        else
+            echo -e "  $service - up to date"
+        fi
     fi
 done < <(echo "$services_json" | jq -r '.services | to_entries[] | "\(.key):\(.value.image // "build")"')
 
