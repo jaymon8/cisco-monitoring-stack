@@ -1250,7 +1250,7 @@
           "measurement": "FRU",
           "orderByTime": "ASC",
           "policy": "default",
-          "query": "SELECT last(\"PSU_Status\") AS \"PSU\" FROM \"FRU\" WHERE (\"index\" != '') AND (\"agent_host\" =~ /^$host$/) AND time > now() -2m GROUP BY \"index\"",
+          "query": "from(bucket: \"default\")\n  |> range(start: -2m)\n  |> filter(fn: (r) => r[\"_measurement\"] == \"FRU\")\n  |> filter(fn: (r) => r[\"_field\"] == \"PSU_Status\")\n  |> filter(fn: (r) => r[\"source\"] == \"${source}\")\n  |> filter(fn: (r) => r[\"index\"] != \"\")\n  |> group(columns: [\"index\"])\n  |> last()\n  |> pivot(rowKey: [\"index\"], columnKey: [\"_field\"], valueColumn: \"_value\")",
           "rawQuery": true,
           "refId": "A",
           "resultFormat": "table",
@@ -1478,7 +1478,7 @@
           "measurement": "FRU",
           "orderByTime": "ASC",
           "policy": "default",
-          "query": "SELECT last(\"FAN_Status\") AS \"FAN\" FROM \"FRU\" WHERE (\"index\" != '') AND (\"agent_host\" =~ /^$host$/) AND time > now() -2m GROUP BY \"index\"",
+          "query": "from(bucket: \"default\")\n  |> range(start: -2m)\n  |> filter(fn: (r) => r[\"_measurement\"] == \"FRU\")\n  |> filter(fn: (r) => r[\"_field\"] == \"FAN_Status\")\n  |> filter(fn: (r) => r[\"source\"] == \"${source}\")\n  |> filter(fn: (r) => r[\"index\"] != \"\")\n  |> group(columns: [\"index\"])\n  |> last()\n  |> pivot(rowKey: [\"index\"], columnKey: [\"_field\"], valueColumn: \"_value\")",
           "rawQuery": true,
           "refId": "A",
           "resultFormat": "table",
@@ -1616,10 +1616,10 @@
             }
           ],
           "limit": "",
-          "measurement": "IF",
+          "measurement": "FRU",
           "orderByTime": "ASC",
           "policy": "default",
-          "query": "SELECT COUNT(\"FAN\") FROM (SELECT last(\"FAN_Status\") AS \"FAN\" FROM \"FRU\" WHERE (\"index\" != '') AND (\"FAN_Status\" != 2) AND (\"agent_host\" =~ /^$host$/) AND time > now() - 2m GROUP BY \"agent_host\", \"index\" LIMIT 1)",
+          "query": "from(bucket: \"default\")\n  |> range(start: -2m)\n  |> filter(fn: (r) => r[\"_measurement\"] == \"FRU\")\n  |> filter(fn: (r) => r[\"_field\"] == \"FAN_Status\")\n  |> filter(fn: (r) => r[\"source\"] == \"${source}\")\n  |> filter(fn: (r) => r[\"index\"] != \"\")\n  |> filter(fn: (r) => r[\"_value\"] != 2)\n  |> group(columns: [\"index\"])\n  |> last()\n  |> group()\n  |> count()",
           "rawQuery": true,
           "refId": "A",
           "resultFormat": "table",
@@ -1627,7 +1627,7 @@
             [
               {
                 "params": [
-                  "ifAdminStatus"
+                  "FAN_Status"
                 ],
                 "type": "field"
               },
@@ -1640,9 +1640,9 @@
           "slimit": "",
           "tags": [
             {
-              "key": "ifOperStatus",
-              "operator": "<",
-              "value": "2"
+              "key": "index",
+              "operator": "!=",
+              "value": ""
             }
           ],
           "tz": ""
@@ -1733,10 +1733,10 @@
             }
           ],
           "limit": "",
-          "measurement": "IF",
+          "measurement": "FRU",
           "orderByTime": "ASC",
           "policy": "default",
-          "query": "SELECT COUNT(\"FAN\") FROM (SELECT last(\"FAN_Status\") AS \"FAN\" FROM \"FRU\" WHERE (\"index\" != '') AND (\"agent_host\" =~ /^$host$/) AND time > now() -2m GROUP BY \"agent_host\", \"index\")",
+          "query": "from(bucket: \"default\")\n  |> range(start: -2m)\n  |> filter(fn: (r) => r[\"_measurement\"] == \"FRU\")\n  |> filter(fn: (r) => r[\"_field\"] == \"FAN_Status\")\n  |> filter(fn: (r) => r[\"source\"] == \"${source}\")\n  |> filter(fn: (r) => r[\"index\"] != \"\")\n  |> group(columns: [\"index\"])\n  |> last()\n  |> group()\n  |> count()",
           "rawQuery": true,
           "refId": "A",
           "resultFormat": "table",
@@ -1744,7 +1744,7 @@
             [
               {
                 "params": [
-                  "ifAdminStatus"
+                  "FAN_Status"
                 ],
                 "type": "field"
               },
@@ -1757,9 +1757,9 @@
           "slimit": "",
           "tags": [
             {
-              "key": "ifOperStatus",
-              "operator": "<",
-              "value": "2"
+              "key": "index",
+              "operator": "!=",
+              "value": ""
             }
           ],
           "tz": ""
@@ -1971,7 +1971,7 @@
           "measurement": "IF",
           "orderByTime": "ASC",
           "policy": "default",
-          "query": "SELECT last(\"ifAdminStatus\") AS \"AdminStatus\", last(\"ifOperStatus\") AS \"OperStatus\", last(\"ifHighSpeed\") AS \"Speed\" FROM \"IF\" WHERE (\"agent_host\" =~ /^$host$/ ) AND time > now() -2m GROUP BY \"ifName\", \"ifAlias\", \"ifOperStatusCause\"",
+          "query": "from(bucket: \"default\")\n  |> range(start: -2m)\n  |> filter(fn: (r) => r[\"_measurement\"] == \"IF\")\n  |> filter(fn: (r) => r[\"_field\"] == \"ifAdminStatus\" or r[\"_field\"] == \"ifOperStatus\" or r[\"_field\"] == \"ifHighSpeed\")\n  |> filter(fn: (r) => r[\"source\"] == \"${source}\")\n  |> last()\n  |> pivot(rowKey: [\"ifName\"], columnKey: [\"_field\"], valueColumn: \"_value\")",
           "rawQuery": true,
           "refId": "A",
           "resultFormat": "table",
@@ -2187,8 +2187,8 @@
           "measurement": "syslog",
           "orderByTime": "ASC",
           "policy": "default",
-          "query": "SELECT \"severity_code\", \"message\" FROM \"syslog\" WHERE (\"hostname\" =~ /^$hostname$/ AND \"appname\" != 'influxd' AND \"appname\" != 'telegraf' AND \"severity\" =~ /^$severity$/) AND $timeFilter GROUP BY \"appname\", \"hostname\"",
-          "rawQuery": false,
+          "query": "from(bucket: \"default\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r[\"_measurement\"] == \"syslog\")\n  |> filter(fn: (r) => r[\"_field\"] == \"severity_code\" or r[\"_field\"] == \"message\")\n  |> filter(fn: (r) => r[\"hostname\"] == \"${source}\")\n  |> filter(fn: (r) => r[\"appname\"] != \"influxd\" and r[\"appname\"] != \"telegraf\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")",
+          "rawQuery": true,
           "refId": "A",
           "resultFormat": "table",
           "select": [
@@ -2501,8 +2501,8 @@
               "measurement": "IF",
               "orderByTime": "ASC",
               "policy": "default",
-              "query": "SELECT derivative(mean(\"ifHCInOctets\"), 1s) *8 AS \"Bits_IN\", derivative(mean(\"ifHCOutOctets\"), 1s) *8 AS \"Bits_Out\", derivative(mean(\"ifInDiscards\"), 1s) AS \"Discards_IN\", derivative(mean(\"ifOutDiscards\"), 1s) AS \"Discards_Out\", derivative(mean(\"ifInErrors\"), 1s) AS \"Errors_IN\", derivative(mean(\"ifOutErrors\"), 1s) AS \"Errors_OUT\", derivative(mean(\"ifInUnknownProtos\"), 1s) AS \"UnknownProto_IN\" FROM \"IF\" WHERE (\"ifName\" =~ /^$ifName$/) AND $timeFilter GROUP BY time($__interval) fill(null)",
-              "rawQuery": false,
+              "query": "from(bucket: \"default\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r[\"_measurement\"] == \"IF\")\n  |> filter(fn: (r) => r[\"ifName\"] =~ /${ifName}/)\n  |> filter(fn: (r) => r[\"source\"] == \"${source}\")\n  |> filter(fn: (r) => r[\"_field\"] == \"ifHCInOctets\" or r[\"_field\"] == \"ifHCOutOctets\" or r[\"_field\"] == \"ifInDiscards\" or r[\"_field\"] == \"ifOutDiscards\" or r[\"_field\"] == \"ifInErrors\" or r[\"_field\"] == \"ifOutErrors\" or r[\"_field\"] == \"ifInUnknownProtos\")\n  |> derivative(unit: 1s, nonNegative: false)\n  |> map(fn: (r) => ({\n      r with\n      _value: if r._field == \"ifHCInOctets\" or r._field == \"ifHCOutOctets\" then r._value * 8.0 else r._value\n  }))",
+              "rawQuery": true,
               "refId": "A",
               "resultFormat": "time_series",
               "select": [
