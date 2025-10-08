@@ -30,11 +30,10 @@ class DeviceFetcher:
 
         Args:
             vmanage: Dictionary with host, port, username, password
-            connector_limit: Maximum number of concurrent connections
+            connector_limit: Maximum number of concurrent connections (for reference only)
         """
         self.vmanage = vmanage
         self.base_url = f'https://{vmanage["host"]}:{vmanage["port"]}/dataservice'
-        self.connector = aiohttp.TCPConnector(limit=connector_limit)
 
     async def fetch(
         self,
@@ -56,8 +55,19 @@ class DeviceFetcher:
             JSON response or None on failure
         """
         try:
+            # Extract Cookie from headers to pass separately (don't modify original)
+            headers_copy = headers.copy()
+            cookie_header = headers_copy.pop('Cookie', None)
+            cookies = {}
+            if cookie_header:
+                # Parse the cookie string (format: "JSESSIONID=...")
+                for cookie_part in cookie_header.split(';'):
+                    if '=' in cookie_part:
+                        name, value = cookie_part.strip().split('=', 1)
+                        cookies[name] = value
+
             timeout = aiohttp.ClientTimeout(total=self.TIMEOUT)
-            async with session.get(url, headers=headers, ssl=False, timeout=timeout) as response:
+            async with session.get(url, headers=headers_copy, cookies=cookies, ssl=False, timeout=timeout) as response:
                 # Check HTTP status code
                 if response.status == 200:
                     return await response.json()
@@ -93,7 +103,9 @@ class DeviceFetcher:
             return None
 
         except Exception as e:
-            logger.error(f"Unexpected error fetching {url}: {e}")
+            logger.error(f"Unexpected error fetching {url}: {type(e).__name__}: {e}")
+            import traceback
+            logger.debug(f"Full traceback: {traceback.format_exc()}")
             return None
 
     async def get_device_list(self, headers: Dict[str, str], exclude_controllers: bool = True) -> List[str]:
@@ -109,7 +121,7 @@ class DeviceFetcher:
         """
         url = f'{self.base_url}/device'
 
-        async with aiohttp.ClientSession(connector=self.connector) as session:
+        async with aiohttp.ClientSession() as session:
             response = await self.fetch(session, url, headers)
 
         if response and response.get('error') is None:
@@ -140,7 +152,8 @@ class DeviceFetcher:
         self,
         device_id: str,
         api_path: str,
-        headers: Dict[str, str]
+        headers: Dict[str, str],
+        session: Optional[aiohttp.ClientSession] = None
     ) -> Tuple[str, Optional[Dict[str, Any]]]:
         """
         Get data for a specific device and API endpoint.
@@ -149,14 +162,20 @@ class DeviceFetcher:
             device_id: Device system IP
             api_path: API path (e.g., '/device/interface')
             headers: Authentication headers
+            session: Optional aiohttp session (if not provided, creates a new one)
 
         Returns:
             Tuple of (device_id, response_data or None)
         """
         url = f'{self.base_url}{api_path}?deviceId={device_id}'
 
-        async with aiohttp.ClientSession(connector=self.connector) as session:
+        if session:
+            # Use provided session
             response = await self.fetch(session, url, headers)
+        else:
+            # Create new session
+            async with aiohttp.ClientSession() as new_session:
+                response = await self.fetch(new_session, url, headers)
 
         return device_id, response
 
@@ -182,7 +201,8 @@ class DeviceFetcher:
 
         async def fetch_with_limit(device_id):
             async with semaphore:
-                return await self.get_device_data(device_id, api_path, headers)
+                # Each call creates its own session
+                return await self.get_device_data(device_id, api_path, headers, session=None)
 
         tasks = [fetch_with_limit(device_id) for device_id in device_ids]
         results = await asyncio.gather(*tasks)
@@ -192,10 +212,6 @@ class DeviceFetcher:
         logger.info(f"Retrieved data for {successful}/{len(device_ids)} devices from {api_path}")
 
         return results
-
-    async def close(self):
-        """Close the connector."""
-        await self.connector.close()
 
 
 class SharedAuthCache:
