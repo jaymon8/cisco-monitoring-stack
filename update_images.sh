@@ -11,9 +11,13 @@ echo "Docker Image Update Script"
 echo "======================================"
 echo ""
 
-# Check if docker-compose is available
-if ! command -v docker-compose &> /dev/null; then
-    echo -e "${RED}Error: docker-compose is not installed${NC}"
+# Check if docker-compose or docker compose is available
+if command -v docker-compose &> /dev/null; then
+    COMPOSE_CMD="docker-compose"
+elif command -v docker &> /dev/null && docker compose version &> /dev/null; then
+    COMPOSE_CMD="docker compose"
+else
+    echo -e "${RED}Error: Neither docker-compose nor docker compose is available${NC}"
     exit 1
 fi
 
@@ -82,7 +86,7 @@ echo -e "${YELLOW}Checking for image updates...${NC}"
 echo ""
 
 # Get list of services from docker-compose.yml
-services=$(docker-compose config --services 2>/dev/null)
+services=$($COMPOSE_CMD config --services 2>/dev/null)
 
 if [ -z "$services" ]; then
     echo -e "${RED}Error: Could not read services from docker-compose.yml${NC}"
@@ -96,7 +100,7 @@ declare -a services_to_update
 # Check each service for updates
 for service in $services; do
     # Get image name from docker-compose.yml
-    image=$(docker-compose config | grep -A 10 "^  $service:" | grep "image:" | awk '{print $2}' | head -1)
+    image=$($COMPOSE_CMD config | grep -A 10 "^  $service:" | grep "image:" | awk '{print $2}' | head -1)
 
     if [ -z "$image" ]; then
         # Service uses build instead of image
@@ -158,33 +162,33 @@ fi
 
 echo ""
 echo -e "${YELLOW}Pulling latest images...${NC}"
-docker-compose pull
+$COMPOSE_CMD pull
 
 echo ""
 echo -e "${YELLOW}Updating containers...${NC}"
 
 containers_updated=false
 for service in "${services_to_update[@]}"; do
-    container=$(docker-compose ps -q "$service" 2>/dev/null)
-    image=$(docker-compose config | grep -A 10 "^  $service:" | grep "image:" | awk '{print $2}' | head -1)
+    container=$($COMPOSE_CMD ps -q "$service" 2>/dev/null)
+    image=$($COMPOSE_CMD config | grep -A 10 "^  $service:" | grep "image:" | awk '{print $2}' | head -1)
 
     # Check if container needs update
     if [ -n "$container" ] && [ -n "$image" ]; then
         if ! compare_image_ids "$container" "$image"; then
             containers_updated=true
             echo -e "${GREEN}Updating $service...${NC}"
-            docker-compose rm -f -s -v "$service"
-            docker-compose up -d --remove-orphans "$service"
+            $COMPOSE_CMD rm -f -s -v "$service"
+            $COMPOSE_CMD up -d --remove-orphans "$service"
         fi
     elif [ -n "$container" ]; then
         # Service with custom build
         containers_updated=true
         echo -e "${GREEN}Rebuilding $service...${NC}"
-        docker-compose up -d --build "$service"
+        $COMPOSE_CMD up -d --build "$service"
     else
         # Container not running, just start it
         echo -e "${GREEN}Starting $service...${NC}"
-        docker-compose up -d "$service"
+        $COMPOSE_CMD up -d "$service"
         containers_updated=true
     fi
 done
@@ -201,7 +205,7 @@ if [ "$containers_updated" = true ]; then
     echo ""
     echo -e "${GREEN}Update complete!${NC}"
     echo ""
-    echo "To view logs: docker-compose logs -f"
+    echo "To view logs: $COMPOSE_CMD logs -f"
 else
     echo -e "${YELLOW}No container updates were necessary.${NC}"
 fi
