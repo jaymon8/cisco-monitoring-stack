@@ -136,7 +136,7 @@ After deployment completes, access your services:
 |---------|-----|---------------------|
 | **Grafana** | `http://your-server-ip/grafana/` | admin / your-password |
 | **Prometheus** | `http://your-server-ip/prometheus/` | No authentication |
-| **InfluxDB** | `http://your-server-ip:8086` | root / your-password |
+| **InfluxDB** | `http://your-server-ip/influxdb/` | root / your-password |
 
 ## 📊 Available Dashboards
 
