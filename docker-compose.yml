@@ -112,6 +112,8 @@ services:
       - INFLUXDB_INIT_ADMIN_TOKEN=${INFLUXDB_INIT_ADMIN_TOKEN}
       - INFLUXDB_INIT_ORG=${INFLUXDB_INIT_ORG}
       - INFLUXDB_INIT_BUCKET=${INFLUXDB_INIT_BUCKET}
+      - SNMP_AGENT_HOST=${SNMP_AGENT_HOST}
+      - SNMP_COMMUNITY=${SNMP_COMMUNITY}
     env_file:
       - ./.env
     command: telegraf --config /etc/telegraf/telegraf.conf
