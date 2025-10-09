@@ -199,13 +199,14 @@ class DeviceFetcher:
         # Use semaphore for rate limiting
         semaphore = asyncio.Semaphore(5)  # Max 5 concurrent requests
 
-        async def fetch_with_limit(device_id):
+        async def fetch_with_limit(session, device_id):
             async with semaphore:
-                # Each call creates its own session
-                return await self.get_device_data(device_id, api_path, headers, session=None)
+                return await self.get_device_data(device_id, api_path, headers, session=session)
 
-        tasks = [fetch_with_limit(device_id) for device_id in device_ids]
-        results = await asyncio.gather(*tasks)
+        # Create a single shared session for all requests
+        async with aiohttp.ClientSession() as session:
+            tasks = [fetch_with_limit(session, device_id) for device_id in device_ids]
+            results = await asyncio.gather(*tasks)
 
         # Log success/failure statistics
         successful = sum(1 for _, data in results if data is not None)

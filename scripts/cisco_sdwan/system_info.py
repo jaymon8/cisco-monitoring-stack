@@ -4,15 +4,12 @@ Collects system information and health data and stores in InfluxDB.
 """
 import asyncio
 import os
-import urllib3
 import logging
 from influxdb_client import InfluxDBClient, Point
 from influxdb_client.client.write_api import SYNCHRONOUS
 from dotenv import load_dotenv
 from vmanage_auth import get_vmanage_credentials
 from common import DeviceFetcher, auth_cache, device_list_cache
-
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # Configure logging
 logging.basicConfig(
@@ -79,29 +76,32 @@ async def system_info(fetcher: DeviceFetcher, headers: dict):
 
 async def collect_and_store():
     """Main collection loop."""
+    # Initialize resources once before entering the loop
     fetcher = DeviceFetcher(vmanage, connector_limit=10)
-    client = InfluxDBClient(url=influxdb_url, token=influxdb_token)
-    write_api = client.write_api(write_options=SYNCHRONOUS)
 
-    while True:
-        try:
-            # Get cached authentication
-            headers = await auth_cache.get_headers(vmanage)
+    # Create InfluxDB client and write API once
+    with InfluxDBClient(url=influxdb_url, token=influxdb_token) as client:
+        write_api = client.write_api(write_options=SYNCHRONOUS)
 
-            # Collect system info data
-            points = await system_info(fetcher, headers)
+        while True:
+            try:
+                # Get cached authentication
+                headers = await auth_cache.get_headers(vmanage)
 
-            # Write to InfluxDB
-            if points:
-                write_api.write(bucket=influxdb_bucket, org=influxdb_org, record=points)
-                logger.info(f"Wrote {len(points)} system info data points to InfluxDB")
-            else:
-                logger.warning("No system info data to write")
+                # Collect system info data
+                points = await system_info(fetcher, headers)
 
-        except Exception as e:
-            logger.error(f"Error in collection loop: {e}")
+                # Write to InfluxDB
+                if points:
+                    write_api.write(bucket=influxdb_bucket, org=influxdb_org, record=points)
+                    logger.info(f"Wrote {len(points)} system info data points to InfluxDB")
+                else:
+                    logger.warning("No system info data to write")
 
-        await asyncio.sleep(60)
+            except Exception as e:
+                logger.error(f"Error in collection loop: {e}")
+
+            await asyncio.sleep(60)
 
 if __name__ == '__main__':
     asyncio.run(collect_and_store())

@@ -28,20 +28,12 @@ logger = logging.getLogger(__name__)
 # Load environment variables from .env file
 # In Docker container, .env is in /app; in local dev, it's in project root
 dotenv_path = os.path.join(os.getcwd(), '.env')
-print(f"DEBUG: CWD is {os.getcwd()}")
-print(f"DEBUG: Checking for .env at: {dotenv_path}")
-print(f"DEBUG: File exists: {os.path.exists(dotenv_path)}")
 if not os.path.exists(dotenv_path):
     # Fallback to looking in parent directories for local development
     root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     dotenv_path = os.path.join(root_dir, '.env')
-    print(f"DEBUG: Fallback to: {dotenv_path}")
-    print(f"DEBUG: File exists: {os.path.exists(dotenv_path)}")
 
-result = load_dotenv(dotenv_path)
-print(f"DEBUG: load_dotenv returned: {result}")
-print(f"DEBUG: VMANAGE_HOST from env: {repr(os.getenv('VMANAGE_HOST'))}")
-print(f"DEBUG: VMANAGE_PORT from env: {repr(os.getenv('VMANAGE_PORT'))}")
+load_dotenv(dotenv_path)
 
 # SSL Verification Configuration
 # WARNING: Disabling SSL verification is insecure and should only be used
