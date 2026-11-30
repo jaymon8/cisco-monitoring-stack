@@ -3,13 +3,16 @@ Cisco SD-WAN BFD Sessions Collector.
 Collects BFD session data and stores in InfluxDB.
 """
 import asyncio
+import aiohttp
+from datetime import datetime, timezone
+from analytics_visibility import edges, health_points
 import os
 import logging
 from influxdb_client import InfluxDBClient, Point
 from influxdb_client.client.write_api import SYNCHRONOUS
 from dotenv import load_dotenv
 from vmanage_auth import get_vmanage_credentials
-from common import DeviceFetcher, auth_cache, device_list_cache
+from common import DeviceFetcher, auth_cache
 
 # Configure logging
 logging.basicConfig(
@@ -34,14 +37,17 @@ influxdb_bucket = os.getenv("INFLUXDB_INIT_BUCKET")
 
 async def bfd_sessions(fetcher: DeviceFetcher, headers: dict):
     """Collect BFD session data for edge devices (excludes controllers)."""
-    device_ids = await device_list_cache.get_device_list(fetcher, headers, exclude_controllers=True)
+    async with aiohttp.ClientSession() as session:
+        response = await fetcher.fetch(session, fetcher.base_url + '/device', headers)
+    inventory = edges((response or {}).get('data', []))
+    device_ids = list(inventory)
     if not device_ids:
         logger.error("No edge devices found")
         return []
 
     device_data = await fetcher.get_all_devices_data(device_ids, '/device/bfd/sessions', headers)
 
-    points = []
+    points = health_points(inventory, dict(device_data), datetime.now(timezone.utc))
     for device_id, device_response in device_data:
         if not device_response or device_response.get('error'):
             logger.warning(f'Failed to get BFD sessions for device {device_id}')

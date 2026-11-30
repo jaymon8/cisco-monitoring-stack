@@ -1,0 +1,309 @@
+{
+  "uid": "sdwan-visibility",
+  "title": "SD-WAN Sites and Applications",
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "templating": {
+    "list": [
+      {
+        "name": "site",
+        "label": "Site",
+        "type": "query",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "influxdb01"
+        },
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "refresh": 1,
+        "query": "import \"influxdata/influxdb/schema\"\nschema.tagValues(bucket:v.defaultBucket,tag:\"site\",start:-30d)"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Top applications by observed bytes in selected period",
+      "type": "table",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb01"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb01"
+          },
+          "query": "from(bucket:v.defaultBucket) |> range(start:v.timeRangeStart, stop:v.timeRangeStop) |> filter(fn:(r)=>r._measurement == \"sdwan_application_usage\" and r._field == \"bytes\") |> filter(fn:(r)=> r.site =~ /^${site:regex}$/) |> group(columns:[\"application\"]) |> sum() |> group() |> top(n:10) |> keep(columns:[\"application\",\"_value\"])"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Hourly application traffic by site and source transport",
+      "type": "timeseries",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb01"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb01"
+          },
+          "query": "from(bucket:v.defaultBucket) |> range(start:v.timeRangeStart, stop:v.timeRangeStop) |> filter(fn:(r)=>r._measurement == \"sdwan_application_usage\" and r._field == \"bytes\") |> filter(fn:(r)=> r.site =~ /^${site:regex}$/) |> group(columns:[\"site\",\"application\",\"color\"]) |> aggregateWindow(every:1h,fn:sum,createEmpty:false,timeSrc:\"_start\")"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Sampled site reachability (%)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb01"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb01"
+          },
+          "query": "from(bucket:v.defaultBucket) |> range(start:v.timeRangeStart, stop:v.timeRangeStop) |> filter(fn:(r)=>r._measurement == \"sdwan_site_health\" and r._field == \"reachable\") |> filter(fn:(r)=> r.site =~ /^${site:regex}$/) |> filter(fn:(r)=>r._value >= 0) |> aggregateWindow(every:v.windowPeriod,fn:mean,createEmpty:false) |> map(fn:(r)=>({r with _value:r._value * 100.0}))"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Observed transport with any BFD session up (1 up, 0 down, -1 unknown)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb01"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb01"
+          },
+          "query": "from(bucket:v.defaultBucket) |> range(start:v.timeRangeStart, stop:v.timeRangeStop) |> filter(fn:(r)=>r._measurement == \"sdwan_transport_health\" and r._field == \"up\") |> filter(fn:(r)=> r.site =~ /^${site:regex}$/) "
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "BFD collection coverage by edge (session count, -1 unknown)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb01"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb01"
+          },
+          "query": "from(bucket:v.defaultBucket) |> range(start:v.timeRangeStart, stop:v.timeRangeStop) |> filter(fn:(r)=>r._measurement == \"sdwan_edge_observation\" and r._field == \"bfd_rows\") |> filter(fn:(r)=> r.site =~ /^${site:regex}$/) "
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Reported site state (1 reachable, 0 unreachable, -1 unknown)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb01"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb01"
+          },
+          "query": "from(bucket:v.defaultBucket) |> range(start:v.timeRangeStart, stop:v.timeRangeStop) |> filter(fn:(r)=>r._measurement == \"sdwan_site_health\" and r._field == \"reachable\") |> filter(fn:(r)=> r.site =~ /^${site:regex}$/) "
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Hourly top clients per site",
+      "type": "table",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb01"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb01"
+          },
+          "query": "from(bucket:v.defaultBucket) |> range(start:v.timeRangeStart, stop:v.timeRangeStop) |> filter(fn:(r)=>r._measurement == \"sdwan_top_clients\" and r.site =~ /^${site:regex}$/) |> pivot(rowKey:[\"_time\"],columnKey:[\"_field\"],valueColumn:\"_value\") |> group(columns:[\"site\"]) |> sort(columns:[\"_time\",\"bytes\"],desc:true)"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "DPI collection coverage (application series per hour)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb01"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 56,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb01"
+          },
+          "query": "from(bucket:v.defaultBucket) |> range(start:v.timeRangeStart, stop:v.timeRangeStop) |> filter(fn:(r)=>r._measurement == \"sdwan_dpi_collection\" and r._field == \"application_series\") "
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Lowest sampled site reachability (%)",
+      "type": "table",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb01"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 64,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb01"
+          },
+          "query": "from(bucket:v.defaultBucket) |> range(start:v.timeRangeStart, stop:v.timeRangeStop) |> filter(fn:(r)=>r._measurement == \"sdwan_site_health\" and r._field == \"reachable\") |> filter(fn:(r)=> r.site =~ /^${site:regex}$/) |> filter(fn:(r)=>r._value >= 0) |> group(columns:[\"site\"]) |> mean() |> map(fn:(r)=>({r with _value:r._value * 100.0})) |> group() |> bottom(n:10) |> keep(columns:[\"site\",\"_value\"])"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Sampled transport availability (%)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb01"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 72,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb01"
+          },
+          "query": "from(bucket:v.defaultBucket) |> range(start:v.timeRangeStart, stop:v.timeRangeStop) |> filter(fn:(r)=>r._measurement == \"sdwan_transport_health\" and r._field == \"up\") |> filter(fn:(r)=> r.site =~ /^${site:regex}$/) |> filter(fn:(r)=>r._value >= 0) |> aggregateWindow(every:v.windowPeriod,fn:mean,createEmpty:false) |> map(fn:(r)=>({r with _value:r._value * 100.0}))"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "Sampled site overlay availability (at least one BFD path up, %)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb01"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 80,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb01"
+          },
+          "query": "from(bucket:v.defaultBucket) |> range(start:v.timeRangeStart, stop:v.timeRangeStop) |> filter(fn:(r)=>r._measurement == \"sdwan_site_health\" and r._field == \"overlay_up\") |> filter(fn:(r)=> r.site =~ /^${site:regex}$/) |> filter(fn:(r)=>r._value >= 0) |> aggregateWindow(every:v.windowPeriod,fn:mean,createEmpty:false) |> map(fn:(r)=>({r with _value:r._value * 100.0}))"
+        }
+      ]
+    }
+  ]
+}

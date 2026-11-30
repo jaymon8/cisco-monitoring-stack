@@ -12,6 +12,7 @@ import requests
 from influxdb_client import InfluxDBClient, Point
 from influxdb_client.client.write_api import SYNCHRONOUS
 
+from analytics_visibility import export_applications
 from analytics_model import METRICS, rank_paths, summarize
 from vmanage_auth import VManageAuth, get_vmanage_credentials
 
@@ -122,6 +123,8 @@ def main():
                         org=os.environ["INFLUXDB_INIT_ORG"]) as client:
         writer = client.write_api(write_options=SYNCHRONOUS)
         last = None
+        dpi_hour = None
+        dpi_retry = 0
         while True:
             hour = int(time.time() - 90) // 3600 - 1
             if hour != last:
@@ -130,6 +133,13 @@ def main():
                     last = hour
                 except Exception:
                     logging.exception("Analytics collection failed")
+            if dpi_hour != hour and time.monotonic() >= dpi_retry:
+                try:
+                    export_applications(writer, os.environ["INFLUXDB_INIT_BUCKET"], hour)
+                    dpi_hour = hour
+                except (Exception, SystemExit):
+                    logging.exception("DPI collection failed; retrying in five minutes")
+                    dpi_retry = time.monotonic() + 300
             time.sleep(60)
 
 

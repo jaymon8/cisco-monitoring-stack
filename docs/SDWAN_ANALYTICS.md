@@ -16,3 +16,20 @@ VMANAGE_VERIFY_SSL=true
 ```
 
 Loss is percent; latency and jitter are milliseconds. Limits are local thresholds, independent of Cisco application policy. Without the trace mapping, collection and recommendations run passively. Live traces require Manager NWPI support, Device Monitoring write permission and a trusted certificate. For an internal CA, mount the CA bundle in the analytics container and set REQUESTS_CA_BUNDLE to its container path. [Cisco NWPI API](https://developer.cisco.com/docs/sdwan/trace-start/)
+
+## Site, circuit and application review
+
+Open **Device Overview → SD-WAN Sites and Applications**. Select a site or compare the fleet over a Grafana time range.
+
+| Cisco feature | Fork coverage |
+|---|---|
+| Sites | Inventory reachability, lowest sampled reachability, redundant edges grouped by local site, and per-edge BFD collection coverage. Manager reachability and BFD overlay availability have separate panels. Any reachable edge makes a site reachable. Any observed up BFD session across those edges makes its overlay available. Unknown samples and gaps are excluded from percentages. |
+| Circuits | BFD availability by edge and local transport color, session counts and application bytes when DPI supplies a local color. Any up session makes the observed transport up. Physical carrier uptime needs independent telemetry. |
+| Applications and clients | Hourly byte totals by application, site, device and available color. The dashboard ranks apps over the selected period and retains the ten busiest observed source addresses per site per hour. A flow observed at both edges can contribute twice. |
+| Application experience and SaaS | Tunnel VQoE measures path quality. General per-application QoE, Webex call quality and Microsoft 365 experience require application-specific data. |
+| Predictive analytics and diagnostics | Next-hour forecasts, advisory rankings, anomaly scores and scoped NWPI triggers. Cisco's cloud-trained recommendations, application-policy automation and incident correlation remain gaps. |
+| Reporting | Interactive Grafana history. Scheduled PDF and CSV delivery remains a gap. |
+
+Enable DPI statistics in Manager and on the relevant edges. Collectors need permission to read inventory, BFD and DPI. DPI processing reads the most recently completed UTC hour, follows bulk API pagination and publishes only complete results. Successful empty hours record a zero application count. Failed collections leave a gap and retry within the hour. Missed hours during extended downtime are not backfilled. BFD coverage distinguishes an empty response from a failed poll. A disappeared transport has no samples until it is seen again.
+
+[Cisco Analytics feature comparison](https://www.cisco.com/c/en/us/solutions/collateral/enterprise-networks/sd-wan-analytics/nb-06-vanalytics-ds-cte-en.html) · [Manager bulk API](https://developer.cisco.com/docs/sdwan/20-14/bulk-api/) · [Cisco BFD session schema](https://developer.cisco.com/docs/sdwan/create-bfd-sessions/)
