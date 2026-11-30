@@ -196,6 +196,21 @@ services:
           cpus: '0.25'
           memory: 128M
 
+  analytics:
+    build: ./scripts
+    restart: unless-stopped
+    command: ["python", "analytics.py"]
+    healthcheck:
+      disable: true
+    env_file: ./.env
+    environment:
+      INFLUXDB_URL: http://influxdb:8086
+    volumes:
+      - analytics_state:/app/state
+    depends_on:
+      influxdb:
+        condition: service_healthy
+
   # NetFlow/IPFIX Collector - GoFlow2
   goflow2:
     image: netsampler/goflow2:latest
@@ -268,6 +283,7 @@ services:
           memory: 256M
 
 volumes:
+  analytics_state:
   grafana_data:
   grafana_plugins:
   telegraf_data:

@@ -1,5 +1,7 @@
 # 🚀 Cisco Monitoring Stack
 
+[On-premises SD-WAN forecasts, anomaly detection, path recommendations and SLA-triggered traces](docs/SDWAN_ANALYTICS.md)
+
 A comprehensive, production-ready monitoring solution for Cisco infrastructure using Docker containers. Monitor your Cisco SD-WAN, ACI, and network devices with beautiful Grafana dashboards, powered by Prometheus, InfluxDB, and Telegraf.
 
 ![Cisco SD-WAN Dashboard](grafana/provisioning/dashboards/screenshots/cisco-sdwan.jpeg)

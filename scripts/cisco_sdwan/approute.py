@@ -57,6 +57,11 @@ async def get_device_mapping(fetcher: DeviceFetcher, headers: dict):
 
 def extract_parts(name: str):
     """Extract source/destination device and service from AAR name."""
+    # Transport colors can contain hyphens, e.g. biz-internet.
+    address = r"(?:[0-9]{1,3}\.){3}[0-9]{1,3}"
+    match = re.fullmatch(rf"({address}):(.+?)-({address}):(.+)", name)
+    if match:
+        return match.groups()
     match = re.match(r'([^:]+):([^:]+)-([^:]+):(.+)', name)
     if match:
         source_device, source_service, destination_device, destination_service = match.groups()
@@ -134,12 +139,14 @@ async def approute_statistics(device_mapping: dict, headers: dict):
                 .tag("source_service", source_service.lower())
                 .tag("destination_device", destination_device_name)
                 .tag("destination_service", destination_service.lower())
-                .field("loss_percentage", float(item.get("loss_percentage", 0)))
-                .field("vqoe_score", float(item.get("vqoe_score", 0)))
-                .field("latency", float(item.get("latency", 0)))
-                .field("jitter", float(item.get("jitter", 0)))
             )
-            points.append(point)
+            measured = False
+            for metric in ("loss_percentage", "vqoe_score", "latency", "jitter"):
+                if item.get(metric) is not None:
+                    point.field(metric, float(item[metric]))
+                    measured = True
+            if measured:
+                points.append(point)
 
     return points
 

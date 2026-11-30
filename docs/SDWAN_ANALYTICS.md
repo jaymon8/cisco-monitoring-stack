@@ -1,0 +1,18 @@
+# SD-WAN analytics
+
+The analytics Compose service reads the collectors' InfluxDB bucket and writes hourly results to the same bucket. Set INFLUXDB_URL=http://influxdb:8086 in the collector environment when using Compose. Run `docker compose up -d --build` and open **Device Overview → SD-WAN Analytics** in Grafana. Forecasts require the latest completed hour plus six historical hours within the preceding day.
+
+* Bandwidth forecasts estimate next-hour mean RX and TX kbps using a linear trend over up to 25 hourly observations. The timestamp is when the forecast period starts.
+* Tunnel anomaly scores compare each completed hour with the previous hours' median and median absolute deviation. Scores of 3.5 or more flag degradation. The input is the existing collector's rolling one-hour measurements, so short spikes may be smoothed.
+* For each directional device pair the worker ranks observed transport combinations by their worst predicted metric relative to its configured limit. A preferred path meets all three limits. This is an advisory based on observed telemetry. Check application policy, reachability and transport eligibility before acting.
+* NWPI traces use **measured** hourly SLA breaches. To enable them, map the collector's lowercase source device name to the source site ID and service VPN. Each configured site/VPN gets at most one one-minute trace attempt per completed hour across restarts. The trace covers the configured site and VPN. Manager records trace details and the worker logs the trace ID. Failed or ambiguous POSTs are logged and suppressed for that hour.
+
+Optional .env settings (example values):
+
+```dotenv
+ANALYTICS_SLA_LIMITS='{"loss_percentage":1,"latency":150,"jitter":30}'
+ANALYTICS_TRACE_SCOPES='{"branch-a":["500","1"]}'
+VMANAGE_VERIFY_SSL=true
+```
+
+Loss is percent; latency and jitter are milliseconds. Limits are local thresholds, independent of Cisco application policy. Without the trace mapping, collection and recommendations run passively. Live traces require Manager NWPI support, Device Monitoring write permission and a trusted certificate. For an internal CA, mount the CA bundle in the analytics container and set REQUESTS_CA_BUNDLE to its container path. [Cisco NWPI API](https://developer.cisco.com/docs/sdwan/trace-start/)

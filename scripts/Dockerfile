@@ -23,11 +23,12 @@ COPY ./cisco_sdwan/interface.py ./
 COPY ./cisco_sdwan/omp_summary.py ./
 COPY ./cisco_sdwan/system_info.py ./
 COPY ./cisco_aci/aci_health_collector.py ./
+COPY ./cisco_sdwan/analytics*.py ./
 COPY run_scripts.sh ./
 
 # Make script executable and create non-root user
 # Note: Environment variables are injected at runtime via docker-compose env_file
-RUN chmod +x run_scripts.sh && \
+RUN mkdir -p /app/state && chmod +x run_scripts.sh && \
     useradd -m -u 1000 collector && \
     chown -R collector:collector /app
 
